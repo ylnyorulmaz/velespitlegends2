@@ -39,7 +39,7 @@ function assign(c: Cyclist, order: string, urgent = false): boolean {
         return false;
     }
     c.order = order;
-    if (order !== 'breakaway') c.breakawayRole = null;
+    if (order !== 'breakaway') c.breakawayRole = 'relay';
     if (order !== 'mark') c.markTarget = null;
     if (order !== 'train') c.trainLane = null;
     if (order !== 'protect') c.protectTarget = null;
@@ -90,14 +90,14 @@ function setupTrain(teamId: string): void {
         c.order = 'train';
         c.trainSlot = idx;
         c.trainLane = lane;
-        c.breakawayRole = null;
+        c.breakawayRole = 'relay';
         c.markTarget = null;
         c.aiDecisionCooldown = 3.5;
     });
     sprinter.order = 'train';
     sprinter.trainSlot = pullers.length;
     sprinter.trainLane = lane;
-    sprinter.breakawayRole = null;
+    sprinter.breakawayRole = 'relay';
     sprinter.markTarget = null;
     sprinter.aiDecisionCooldown = 3.5;
 
@@ -177,6 +177,18 @@ function updateTeam(teamId: string, pelotonProg: number, leaderProg: number): vo
         return;
     }
 
+    // Ara sprint: kapıya 350 m kala sprinter kısa atak yapar
+    if (sprinter && !sprinter.passedIntermediate && sprinter.progress >= 0.29 && sprinter.progress < 0.36 && sprinter.redExplosive > 30) {
+        const breakFar = breaks.length > 0 && gapM > 80;
+        if (!breakFar && canRetask(sprinter, true)) {
+            sprinter.order = 'attack';
+            sprinter.aiDecisionCooldown = 2.0;
+        }
+    } else if (sprinter && sprinter.passedIntermediate && sprinter.order === 'attack' && sprinter.progress < 0.42 && sprinter.progress > 0.36) {
+        sprinter.order = 'conserve';
+        sprinter.aiDecisionCooldown = 2.5;
+    }
+
     // Lider markajı
     if (threat && leader && markWindow(threat) && leader.yellowEffort > 28 && leader.redExplosive > 16) {
         const marker = (leader.role === 'Lider' || leader.role === 'Tırmanış')
@@ -185,7 +197,7 @@ function updateTeam(teamId: string, pelotonProg: number, leaderProg: number): vo
         if (canRetask(marker, threat.order === 'attack')) {
             marker.order = 'mark';
             marker.markTarget = threat;
-            marker.breakawayRole = null;
+            marker.breakawayRole = 'relay';
             marker.aiDecisionCooldown = 2.4;
             announce(`${marker.name}, ${threat.name}'in atağına karşılık veriyor!`);
         }
@@ -203,7 +215,7 @@ function updateTeam(teamId: string, pelotonProg: number, leaderProg: number): vo
             ))[0];
             if (candidate && Math.random() < 0.55) {
                 assign(candidate, 'breakaway');
-                candidate.breakawayRole = 'pull';
+                candidate.breakawayRole = 'relay';
             }
         }
     }
@@ -220,7 +232,7 @@ function updateTeam(teamId: string, pelotonProg: number, leaderProg: number): vo
                 announce(`${c.team.name} sürücüsü kaçışta çalışmayı reddedip tekerlekte bekliyor.`);
             }
         } else if (c.breakawayRole !== 'sit_on') {
-            c.breakawayRole = 'pull';
+            c.breakawayRole = 'relay';
         }
     });
 

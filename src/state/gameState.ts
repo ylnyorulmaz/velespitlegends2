@@ -48,5 +48,9 @@ export const gameState = {
     radioTimeout: null as ReturnType<typeof setTimeout> | null,
     uiAccumulator: 0,
     aiTickTimer: 0,
-    aiRadioTimer: 0
+    aiRadioTimer: 0,
+    komWinner: null as Cyclist | null,
+    intermediateOrder: [] as Cyclist[],
+    intermediateWarned: false,
+    sitOnReacted: false
 };

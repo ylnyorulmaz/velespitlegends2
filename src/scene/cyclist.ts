@@ -26,9 +26,16 @@ export class Cyclist {
     bidonTarget: Cyclist | null;
     plannedAttackKm: number | null;
     aiDecisionCooldown: number;
-    breakawayRole: 'pull' | 'sit_on' | null;
+    breakawayRole: 'relay' | 'sit_on';
+    sitOnTimer: number;
     markTarget: Cyclist | null;
     trainLane: number | null;
+    gels: number;
+    gelDigestTimer: number;
+    gelBoostTimer: number;
+    sprintPoints: number;
+    passedIntermediate: boolean;
+    finishSprintAwarded: boolean;
     greenStamina: number;
     yellowEffort: number;
     redExplosive: number;
@@ -89,9 +96,16 @@ export class Cyclist {
         this.bidonTarget = null;
         this.plannedAttackKm = null;
         this.aiDecisionCooldown = 0;
-        this.breakawayRole = null;
+        this.breakawayRole = 'relay';
+        this.sitOnTimer = 0;
         this.markTarget = null;
         this.trainLane = null;
+        this.gels = 2;
+        this.gelDigestTimer = 0;
+        this.gelBoostTimer = 0;
+        this.sprintPoints = 0;
+        this.passedIntermediate = false;
+        this.finishSprintAwarded = false;
 
         this.greenStamina = 100;
         this.yellowEffort = 100;

@@ -6,6 +6,7 @@ import { issueOrder, getPlayerRiders, showRadioToast } from '../engine/orders';
 import { spawnRaceEntities } from '../engine/race';
 import { ensureAudio } from '../audio/proceduralAudio';
 import { selectCyclist, updateHUD, updateCommandButtonsUI } from './hud';
+import { setBreakawayRole, takeGel } from '../engine/tactics';
 import type { Cyclist } from '../scene/cyclist';
 
 // ===================== ETKİLEŞİM & OLAY DİNLEYİCİLERİ =====================
@@ -14,6 +15,22 @@ export function bindEvents(): void {
     ['conserve', 'pace', 'attack', 'breakaway', 'chase', 'bidon', 'protect', 'train', 'echelon'].forEach(cmd => {
         const btn = document.getElementById('cmd-' + cmd);
         if (btn) btn.addEventListener('click', () => issueOrder(cmd));
+    });
+
+    document.getElementById('cmd-relay')?.addEventListener('click', () => {
+        setBreakawayRole('relay');
+        updateCommandButtonsUI();
+        updateHUD();
+    });
+    document.getElementById('cmd-sit-on')?.addEventListener('click', () => {
+        setBreakawayRole('sit_on');
+        updateCommandButtonsUI();
+        updateHUD();
+    });
+    document.getElementById('cmd-gel')?.addEventListener('click', () => {
+        takeGel();
+        updateCommandButtonsUI();
+        updateHUD();
     });
 
     // Planlı atak

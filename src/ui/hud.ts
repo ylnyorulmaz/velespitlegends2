@@ -1,4 +1,5 @@
-import { STAGE_KM, WORLD_LENGTH, KOM_PROGRESS } from '../data/constants';
+import { STAGE_KM, WORLD_LENGTH, KOM_PROGRESS, INTERMEDIATE_SPRINT_PROGRESS } from '../data/constants';
+import { playerInBreakaway, sprintPointsLeader } from '../engine/tactics';
 import { STAT_META } from '../data/teams';
 import { clamp } from '../engine/math';
 import { gameState } from '../state/gameState';
@@ -14,7 +15,7 @@ export const ORDER_SHORT = {
 };
 
 export function orderLabel(c: Cyclist): string {
-    if (c.order === 'breakaway' && c.breakawayRole === 'sit_on') return 'BEK';
+    if (c.breakawayRole === 'sit_on') return 'BEK';
     return (ORDER_SHORT as Record<string, string>)[c.order] || 'PEL';
 }
 
@@ -37,6 +38,7 @@ export function buildRosterDOM(): void {
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                     <span id="bt-${c.id}" class="text-[9px] text-sky-300 font-bold">2🍾</span>
+                    <span id="gl-${c.id}" class="text-[9px] text-lime-300 font-bold">2⚡</span>
                     <span id="od-${c.id}" class="text-[9px] font-black px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">PEL</span>
                 </div>
             </div>
@@ -97,6 +99,30 @@ export function updateCommandButtonsUI(): void {
     }
     const carBtn = document.getElementById('btn-car-cam');
     if (carBtn) carBtn.classList.toggle('cmd-active', gameState.followTeamCar);
+
+    const inBreak = playerInBreakaway();
+    const relayBtn = document.getElementById('cmd-relay');
+    const sitBtn = document.getElementById('cmd-sit-on');
+    if (relayBtn) {
+        relayBtn.classList.toggle('opacity-50', !inBreak);
+        relayBtn.classList.toggle('cmd-active', inBreak && gameState.selectedCyclist?.breakawayRole !== 'sit_on');
+    }
+    if (sitBtn) {
+        sitBtn.classList.toggle('opacity-50', !inBreak);
+        sitBtn.classList.toggle('cmd-active', inBreak && gameState.selectedCyclist?.breakawayRole === 'sit_on');
+    }
+    const gelBtn = document.getElementById('cmd-gel');
+    const gelLabel = document.getElementById('gel-btn-label');
+    const selected = gameState.selectedCyclist;
+    if (gelLabel && selected) {
+        gelLabel.textContent = selected.gelDigestTimer > 0
+            ? `⏳ ${Math.ceil(selected.gelDigestTimer)}s`
+            : `Jel (${selected.gels})`;
+    }
+    if (gelBtn && selected) {
+        gelBtn.classList.toggle('cmd-active', selected.gelDigestTimer > 0 || selected.gelBoostTimer > 0);
+        gelBtn.classList.toggle('opacity-50', selected.gels <= 0 && selected.gelDigestTimer <= 0);
+    }
 }
 
 export function updateHUD(): void {
@@ -136,6 +162,11 @@ export function updateHUD(): void {
         if (rk) rk.textContent = '#' + c.rank;
         const bt = document.getElementById('bt-' + c.id);
         if (bt) bt.textContent = c.bottles + '🍾';
+        const gl = document.getElementById('gl-' + c.id);
+        if (gl) {
+            gl.textContent = c.gelDigestTimer > 0 ? `⏳${Math.ceil(c.gelDigestTimer)}s` : `${c.gels}⚡`;
+            gl.classList.toggle('text-amber-300', c.gelDigestTimer > 0 || c.gelBoostTimer > 0);
+        }
         const od = document.getElementById('od-' + c.id);
         if (od) od.textContent = orderLabel(c);
         const warn = document.getElementById('warn-' + c.id);
@@ -165,6 +196,7 @@ export function updateHUD(): void {
     document.getElementById('focus-status')!.textContent = `${f.team.name} • ${f.role} • ${orderLabel(f)}`;
     document.getElementById('focus-speed')!.textContent = String(f.speedKmh);
     document.getElementById('focus-bottles')!.textContent = String(f.bottles);
+    document.getElementById('focus-gels')!.textContent = String(f.gels);
 
     const gradePct = (f.currentGrade * 100).toFixed(1);
     const gEl = document.getElementById('focus-grade')!;
@@ -191,6 +223,7 @@ export function updateHUD(): void {
     // Sağ alt Eğim Profili & Mini Map çizimi
     drawElevationProfile(f);
     drawMiniMap();
+    updateCommandButtonsUI();
 }
 
 export function drawElevationProfile(focusRider: Cyclist): void {
@@ -225,7 +258,14 @@ export function drawElevationProfile(focusRider: Cyclist): void {
         ctx.fill();
     }
 
-    // KOM dikey çizgisi
+    // Ara sprint ve KOM dikey çizgileri
+    const sprintX = INTERMEDIATE_SPRINT_PROGRESS * w;
+    ctx.strokeStyle = 'rgba(74,222,128,0.85)';
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath();
+    ctx.moveTo(sprintX, 4);
+    ctx.lineTo(sprintX, h);
+    ctx.stroke();
     const komX = KOM_PROGRESS * w;
     ctx.strokeStyle = 'rgba(239,68,68,0.6)';
     ctx.setLineDash([2, 2]);
@@ -287,6 +327,15 @@ export function drawMiniMap(): void {
     ctx.fillStyle = '#fbbf24';
     ctx.fillText('F', pF.x - 3, pF.y - 6);
 
+    const sprintSample = gameState.roadSamples[Math.round(INTERMEDIATE_SPRINT_PROGRESS * (gameState.roadSamples.length - 1))];
+    if (sprintSample) {
+        const sp = mapPt(sprintSample.pos);
+        ctx.fillStyle = '#4ade80';
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
     // Takım arabası
     if (gameState.teamCar) {
         const cp = mapPt(gameState.teamCar.mesh.position);
@@ -333,6 +382,18 @@ export function openFinishModal(): void {
         return b.progress - a.progress;
     });
 
+    const winner = ranked.find(c => c.finished) || ranked[0];
+    const sprintLeader = sprintPointsLeader();
+    const kom = gameState.komWinner;
+    const summary = document.getElementById('finish-subtitle');
+    if (summary) {
+        summary.innerHTML = `
+            <div>Etap: <strong class="text-amber-300">${winner ? winner.name : '-'}</strong></div>
+            <div>KOM: <strong class="text-rose-300">${kom ? kom.name : '-'}</strong></div>
+            <div>Yeşil Mayo: <strong class="text-emerald-300">${sprintLeader ? `${sprintLeader.name} (${sprintLeader.sprintPoints} p)` : '-'}</strong></div>
+        `;
+    }
+
     table.innerHTML = '';
     ranked.forEach((c, idx) => {
         const row = document.createElement('div');
@@ -344,7 +405,7 @@ export function openFinishModal(): void {
                 <span class="font-bold text-white">${c.name}</span>
                 <span class="text-[10px] text-slate-400">(${c.team.name})</span>
             </div>
-            <span class="font-mono text-[10px] text-emerald-300">${c.finished ? c.finishTime.toFixed(1) + 's' : ((c.progress * STAGE_KM).toFixed(2) + ' km')}</span>
+            <span class="font-mono text-[10px] text-emerald-300">${c.sprintPoints}p · ${c.finished ? c.finishTime.toFixed(1) + 's' : ((c.progress * STAGE_KM).toFixed(2) + ' km')}</span>
         `;
         table.appendChild(row);
     });

@@ -8,8 +8,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <script type="module" crossorigin src="./assets/index-DsPfQIXI.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-B_71nm9c.css">
+  <script type="module" crossorigin src="./assets/index-CcOFFFVH.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CC0soUmk.css">
 </head>
 <body>
 
@@ -129,6 +129,19 @@
                 </button>
             </div>
 
+            <!-- Kaçış rolü ve enerji jeli -->
+            <div class="grid grid-cols-3 gap-1.5 mb-2">
+                <button id="cmd-relay" title="Kaçışta öne geçip rüzgarı yar" class="btn-control py-1.5 px-1 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-[10px] font-bold text-slate-100 flex flex-col items-center opacity-50">
+                    <span>🔄</span><span>Rotasyon</span>
+                </button>
+                <button id="cmd-sit-on" title="Kaçışta tekerlekte otur, efor sakla" class="btn-control py-1.5 px-1 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-[10px] font-bold text-slate-100 flex flex-col items-center opacity-50">
+                    <span>🛞</span><span>Tekerlekte Otur</span>
+                </button>
+                <button id="cmd-gel" title="Enerji jeli: etki 16 saniye sonra başlar" class="btn-control py-1.5 px-1 rounded-xl bg-gradient-to-br from-lime-500 to-emerald-700 text-[10px] font-extrabold text-white flex flex-col items-center">
+                    <span>⚡</span><span id="gel-btn-label">Jel (2)</span>
+                </button>
+            </div>
+
             <!-- Planlı Atak Emri -->
             <div class="flex items-center gap-1.5 pt-1.5 border-t border-white/10">
                 <input id="plan-km-input" type="number" step="0.2" min="0.5" max="4.8" value="2.2" class="w-16 px-2 py-1 rounded-lg bg-slate-900/90 border border-white/15 text-xs font-bold text-amber-300 text-center focus:outline-none focus:border-amber-400" />
@@ -163,9 +176,11 @@
                         <div class="text-sm font-extrabold"><span id="focus-speed">42</span> <span class="text-[9px] font-normal text-slate-400">km/s</span></div>
                     </div>
                     <div class="bg-white/5 rounded-xl p-1.5">
-                        <div class="text-[9px] text-slate-400 uppercase font-semibold">Matara / Eğim</div>
+                        <div class="text-[9px] text-slate-400 uppercase font-semibold">Matara / Jel / Eğim</div>
                         <div class="text-xs font-extrabold">
                             <span class="text-sky-300"><span id="focus-bottles">2</span>🍾</span>
+                            <span class="text-slate-500 mx-0.5">&bull;</span>
+                            <span class="text-lime-300"><span id="focus-gels">2</span>⚡</span>
                             <span class="text-slate-500 mx-0.5">&bull;</span>
                             <span id="focus-grade" class="text-emerald-400">0.0%</span>
                         </div>
