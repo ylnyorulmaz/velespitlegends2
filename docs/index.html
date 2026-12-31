@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Pro Cycling Manager 3D — Anadolu Pro Team</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <script type="module" crossorigin src="./assets/index-BVoTtAaO.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-B_71nm9c.css">
+</head>
+<body>
+
+    <!-- 3D Sahne Kapsayıcısı -->
+    <div id="canvas-container"></div>
+
+    <!-- 3D ÜSTÜ CANLI YÜZEN ETİKET (Seçili Bisikletçi) -->
+    <div id="floating-rider-tag" class="hidden fixed z-10 pointer-events-none -translate-x-1/2 -translate-y-full pb-3">
+        <div class="glass-panel rounded-xl px-2.5 py-1 text-white border-amber-400/60 flex items-center gap-2 whitespace-nowrap shadow-xl">
+            <span id="float-rank" class="text-[10px] font-black text-amber-400">#1</span>
+            <span id="float-name" class="text-[11px] font-extrabold text-white">-</span>
+            <span id="float-speed" class="text-[10px] font-bold text-sky-300">42 km/s</span>
+            <span id="float-order" class="text-[9px] font-black px-1.5 py-0.5 rounded bg-white/15 text-amber-200 uppercase">PEL</span>
+        </div>
+        <div class="w-2 h-2 bg-amber-400/90 rotate-45 mx-auto -mt-1"></div>
+    </div>
+
+    <!-- Hata Mesaj Kutusu -->
+    <div id="error-box" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+        <div class="glass-panel rounded-2xl p-5 max-w-md w-full text-center border-red-500/50">
+            <div class="text-red-400 font-black text-base mb-2">Simülasyon Hatası</div>
+            <p id="error-msg" class="text-xs text-slate-300 mb-4"></p>
+            <button onclick="location.reload()" class="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-bold">Yenile</button>
+        </div>
+    </div>
+
+    <!-- ÜST ORTA: Yarış Durumu, Rüzgar Pusulası, Kaçış Farkı ve Telsiz Bildirimi -->
+    <div class="hud-element fixed top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 w-[92vw] max-w-2xl pointer-events-none">
+        <div class="glass-panel rounded-2xl px-3.5 py-2 text-white w-full pointer-events-auto">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 font-black text-[10px] tracking-wider">ETAP 1</span>
+                    <span class="font-extrabold text-white"><span id="hud-dist">0.00</span> <span class="text-slate-400 font-semibold">/ 5.00 km</span></span>
+                    <span class="hidden sm:inline text-[11px] text-slate-400">&bull; Kalan: <strong id="hud-rem" class="text-emerald-300">5.00 km</strong></span>
+                </div>
+
+                <!-- Kaçış Farkı & Rüzgar Pusulası -->
+                <div class="flex items-center gap-2">
+                    <div id="hud-breakaway-pill" class="px-2 py-0.5 rounded-lg bg-orange-500/15 border border-orange-400/30 text-[10px] font-bold text-orange-300">
+                        Kaçış: <span id="hud-gap">Toplu</span>
+                    </div>
+                    <div id="wind-pill" class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold text-sky-200">
+                        <span id="wind-arrow" class="inline-block text-sky-300 font-black transition-transform duration-300">↑</span>
+                        <span id="wind-text">18 km/s Yan</span>
+                    </div>
+                </div>
+            </div>
+            <!-- İlerleme Çubuğu -->
+            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1.5">
+                <div id="hud-progress" class="h-full bg-gradient-to-r from-amber-400 via-orange-500 to-red-500 transition-all duration-150" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <!-- Telsiz Bildirimi -->
+        <div id="radio-toast" class="hidden glass-panel rounded-xl px-3.5 py-1.5 text-xs font-bold text-amber-200 border-amber-400/40 shadow-lg max-w-lg text-center">
+            📻 Telsiz hazır!
+        </div>
+    </div>
+
+    <!-- SOL PANEL: Oyuncu Takımı Kadrosu (6 Bisikletçi) ve Telsiz Komutları -->
+    <div class="hud-element fixed top-20 sm:top-4 left-3 z-20 w-[252px] sm:w-[286px] max-h-[calc(100vh-105px)] flex flex-col gap-2">
+        <!-- Takım Kadrosu -->
+        <div class="glass-panel rounded-2xl p-2.5 text-white flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between mb-1.5 px-0.5">
+                <div class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-red-500 shadow"></span>
+                    <span class="text-xs font-black tracking-wide text-white">ANADOLU PRO</span>
+                </div>
+                <span class="text-[10px] font-bold text-sky-300">🚗 Stok: <span id="car-bottles">14</span>🍾</span>
+            </div>
+            <div id="roster-list" class="flex flex-col gap-1 overflow-y-auto custom-scroll pr-0.5 max-h-[245px]"></div>
+        </div>
+
+        <!-- Telsiz Komut Paneli -->
+        <div id="radio-panel" class="glass-panel rounded-2xl p-2.5 text-white">
+            <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">📻 Telsiz: <span id="radio-target" class="text-white">-</span></span>
+                <span id="radio-plan-badge" class="hidden text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-300">PLAN</span>
+            </div>
+
+            <!-- Satır 1: Temel Hız / Atak -->
+            <div class="grid grid-cols-3 gap-1.5 mb-1.5">
+                <button id="cmd-conserve" title="Peloton içinde rüzgardan korunup enerji toparlar" class="btn-control py-1.5 px-1 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-[10px] font-bold text-slate-100 flex flex-col items-center">
+                    <span>🛡️</span><span>Peloton</span>
+                </button>
+                <button id="cmd-pace" title="Yüksek ve dengeli tempo sürer (Sarı bar kullanır)" class="btn-control py-1.5 px-1 rounded-xl bg-sky-600/90 hover:bg-sky-500 text-[10px] font-bold text-white flex flex-col items-center">
+                    <span>⚡</span><span>Tempo</span>
+                </button>
+                <button id="cmd-attack" title="Ayakta patlayıcı atak / sprint (Kırmızı bar kullanır)" class="btn-control py-1.5 px-1 rounded-xl bg-gradient-to-br from-amber-500 to-red-600 text-[10px] font-extrabold text-white flex flex-col items-center shadow-md">
+                    <span>🔥</span><span>ATAK!</span>
+                </button>
+            </div>
+
+            <!-- Satır 2: Kaçış & Matara -->
+            <div class="grid grid-cols-3 gap-1.5 mb-1.5">
+                <button id="cmd-breakaway" title="Ön kaçış grubuna katılıp rotasyonla fark açar" class="btn-control py-1.5 px-1 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 text-[10px] font-extrabold text-white flex flex-col items-center">
+                    <span>🚀</span><span>Kaçışa Gir</span>
+                </button>
+                <button id="cmd-chase" title="Öndeki kaçış grubunu yakalamak için tempoyu yükseltir" class="btn-control py-1.5 px-1 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-[10px] font-bold text-white flex flex-col items-center">
+                    <span>🎯</span><span>Kovala</span>
+                </button>
+                <button id="cmd-bidon" title="Uygun domestiği 3D takım arabasına gönderip matara getirir" class="btn-control py-1.5 px-1 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 text-[10px] font-extrabold text-white flex flex-col items-center">
+                    <span>🍾</span><span>Matara Al</span>
+                </button>
+            </div>
+
+            <!-- Satır 3: Takım Rolü, Sprint Treni & Yan Rüzgar Eşelonu -->
+            <div class="grid grid-cols-3 gap-1.5 mb-2">
+                <button id="cmd-protect" title="Domestiği liderin önüne yerleştirip rüzgardan korur" class="btn-control py-1.5 px-1 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-[10px] font-extrabold text-white flex flex-col items-center">
+                    <span>🤝</span><span>Lideri Koru</span>
+                </button>
+                <button id="cmd-train" title="Takımı sprinter için tek sıra sprint trenine dizer (Aç/Kapa)" class="btn-control py-1.5 px-1 rounded-xl bg-gradient-to-br from-fuchsia-600 to-purple-700 text-[10px] font-extrabold text-white flex flex-col items-center">
+                    <span>🚂</span><span>Sprint Treni</span>
+                </button>
+                <button id="cmd-echelon" title="Yan rüzgarda diyagonal eşelon kurarak rakipleri koparır (Aç/Kapa)" class="btn-control py-1.5 px-1 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-600 text-[10px] font-extrabold text-white flex flex-col items-center">
+                    <span>🌬️</span><span>Eşelon Kur</span>
+                </button>
+            </div>
+
+            <!-- Planlı Atak Emri -->
+            <div class="flex items-center gap-1.5 pt-1.5 border-t border-white/10">
+                <input id="plan-km-input" type="number" step="0.2" min="0.5" max="4.8" value="2.2" class="w-16 px-2 py-1 rounded-lg bg-slate-900/90 border border-white/15 text-xs font-bold text-amber-300 text-center focus:outline-none focus:border-amber-400" />
+                <span class="text-[10px] text-slate-400 font-bold">km'de</span>
+                <button id="btn-set-plan" class="btn-control flex-1 py-1 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-[10px] font-extrabold text-amber-200">
+                    ⏱️ Atak Planla
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SAĞ ÜST: Sekmeli Kompakt Telemetri, 10 Stat & Takımlar -->
+    <div class="hud-element fixed top-20 sm:top-4 right-3 z-20 hidden md:flex flex-col gap-2 w-64">
+        <div class="glass-panel rounded-2xl p-2.5 text-white">
+            <div class="grid grid-cols-3 gap-1 mb-2">
+                <button data-rtab="telemetry" class="tab-btn active border border-white/10 rounded-lg py-1 text-[10px] font-extrabold">Telemetri</button>
+                <button data-rtab="stats" class="tab-btn border border-white/10 rounded-lg py-1 text-[10px] font-extrabold text-slate-300">10 Stat</button>
+                <button data-rtab="teams" class="tab-btn border border-white/10 rounded-lg py-1 text-[10px] font-extrabold text-slate-300">Takımlar</button>
+            </div>
+
+            <div class="flex items-center justify-between mb-0.5">
+                <div id="focus-name" class="text-sm font-extrabold text-white leading-tight truncate pr-1">-</div>
+                <span id="focus-rank" class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 shrink-0">#1</span>
+            </div>
+            <div id="focus-status" class="text-[11px] text-emerald-300 font-semibold mb-2 truncate">Pelotonda</div>
+
+            <!-- SEKME 1: TELEMETRİ -->
+            <div id="rtab-telemetry">
+                <div class="grid grid-cols-2 gap-1.5 text-center mb-2">
+                    <div class="bg-white/5 rounded-xl p-1.5">
+                        <div class="text-[9px] text-slate-400 uppercase font-semibold">Hız</div>
+                        <div class="text-sm font-extrabold"><span id="focus-speed">42</span> <span class="text-[9px] font-normal text-slate-400">km/s</span></div>
+                    </div>
+                    <div class="bg-white/5 rounded-xl p-1.5">
+                        <div class="text-[9px] text-slate-400 uppercase font-semibold">Matara / Eğim</div>
+                        <div class="text-xs font-extrabold">
+                            <span class="text-sky-300"><span id="focus-bottles">2</span>🍾</span>
+                            <span class="text-slate-500 mx-0.5">&bull;</span>
+                            <span id="focus-grade" class="text-emerald-400">0.0%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white/5 rounded-xl p-2 flex flex-col gap-1.5">
+                    <div>
+                        <div class="flex justify-between text-[9px] font-bold mb-0.5">
+                            <span class="text-emerald-400">DAYANIKLILIK (YEŞİL)</span>
+                            <span id="focus-green-txt" class="text-emerald-200">100%</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                            <div id="focus-green-bar" class="h-full bg-emerald-400 transition-all duration-150" style="width:100%"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[9px] font-bold mb-0.5">
+                            <span class="text-amber-300">ANLIK EFOR (SARI)</span>
+                            <span id="focus-yellow-txt" class="text-amber-100">100%</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                            <div id="focus-yellow-bar" class="h-full bg-amber-400 transition-all duration-150" style="width:100%"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[9px] font-bold mb-0.5">
+                            <span class="text-rose-400">PATLAYICI (KIRMIZI)</span>
+                            <span id="focus-red-txt" class="text-rose-200">100%</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                            <div id="focus-red-bar" class="h-full bg-rose-500 transition-all duration-150" style="width:100%"></div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between text-[9px] pt-0.5 border-t border-white/10">
+                        <span class="text-slate-400 font-semibold">Rüzgar Yükü:</span>
+                        <span id="focus-wind-exp" class="font-extrabold text-sky-300">Korumalı</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SEKME 2: 10 STAT -->
+            <div id="rtab-stats" class="hidden">
+                <div class="bg-slate-900/60 rounded-xl p-2 border border-white/10">
+                    <div class="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5">Sürücü Özellikleri (0–99)</div>
+                    <div id="focus-stats-grid" class="grid grid-cols-5 gap-1 text-center"></div>
+                    <div class="mt-2 pt-1.5 border-t border-white/10 text-[9px] text-slate-400 leading-relaxed">
+                        <span class="text-amber-300 font-bold">88+</span> Elit &bull;
+                        <span class="text-emerald-300 font-bold">80+</span> Güçlü &bull;
+                        Detay için kutuların üstüne gel.
+                    </div>
+                </div>
+            </div>
+
+            <!-- SEKME 3: TAKIMLAR -->
+            <div id="rtab-teams" class="hidden">
+                <div class="bg-slate-900/60 rounded-xl p-2.5 border border-white/10 text-[11px] flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>Anadolu Pro (Sen)</span>
+                        <span class="text-slate-400 font-semibold">6</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>Alpler Aero</span>
+                        <span class="text-slate-400 font-semibold">6</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Zümrüt Velo</span>
+                        <span class="text-slate-400 font-semibold">6</span>
+                    </div>
+                    <div class="flex items-center justify-between pt-1.5 border-t border-white/10 text-[10px]">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2 rounded-sm bg-red-500 border border-white"></span>Takım Arabası</span>
+                        <span id="car-status-hud" class="text-sky-300 font-bold">Hazır</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SAĞ ALT: Eğim Profili ve Etap Mini Map -->
+    <div class="hud-element fixed bottom-16 sm:bottom-4 right-3 z-20 flex flex-col gap-2 items-end">
+        <!-- Yükseklik & Eğim Profili -->
+        <div class="glass-panel rounded-2xl p-2 w-52 sm:w-64">
+            <div class="flex items-center justify-between text-[10px] font-extrabold mb-1 px-0.5">
+                <span class="text-slate-300 uppercase tracking-wider">⛰️ Eğim Profili</span>
+                <span id="profile-grade-badge" class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">0.0%</span>
+            </div>
+            <canvas id="elev-canvas" width="240" height="68" class="w-full h-[64px] rounded-lg bg-slate-950/60"></canvas>
+        </div>
+
+        <!-- Mini Map -->
+        <div class="glass-panel rounded-2xl p-2 w-52 sm:w-64">
+            <div class="flex items-center justify-between text-[10px] font-extrabold mb-1 px-0.5">
+                <span class="text-slate-300 uppercase tracking-wider">🗺️ Etap Haritası</span>
+                <span class="text-amber-300">5.0 KM</span>
+            </div>
+            <canvas id="minimap-canvas" width="240" height="120" class="w-full h-[110px] rounded-lg bg-slate-950/65"></canvas>
+        </div>
+    </div>
+
+    <!-- ALT ORTA: Kamera ve Yarış Kontrol Butonları -->
+    <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[94vw] sm:w-auto">
+        <div class="glass-panel rounded-2xl p-1.5 sm:p-2 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+            <button id="btn-restart" title="Yarışı sıfırdan başlat" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-xs flex items-center gap-1.5 shadow">
+                <span>🔄</span><span class="hidden sm:inline">Yeni Yarış</span>
+            </button>
+            <button id="btn-pause" title="Duraklat / Devam (Space)" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-white font-semibold text-xs flex items-center gap-1">
+                <span id="pause-icon">⏸</span><span id="pause-text">Duraklat</span>
+            </button>
+            <button id="btn-cam" title="Kamera açısını değiştir (C)" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-sky-600/90 hover:bg-sky-500 text-white font-semibold text-xs flex items-center gap-1">
+                <span>🎥</span><span id="cam-text">Kuş Bakışı</span>
+            </button>
+            <button id="btn-car-cam" title="3D Takım Arabasına odaklan" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-red-600/85 hover:bg-red-500 text-white font-semibold text-xs flex items-center gap-1">
+                <span>🚗</span><span class="hidden sm:inline">Takım Arabası</span>
+            </button>
+            <button id="btn-speed" title="Simülasyon hızını değiştir" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-amber-300 font-bold text-xs">
+                <span id="speed-text">1.0x Hız</span>
+            </button>
+            <button id="btn-sound" title="Doğa ve İnek Seslerini Aç/Kapa" class="btn-control px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-emerald-300 font-bold text-xs">
+                <span id="sound-icon">🔊</span>
+            </button>
+            <button id="btn-hud-toggle" title="Sinematik Mod: Panelleri gizle/göster (H)" class="btn-control px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 font-bold text-xs">
+                <span id="hud-toggle-icon">👁️</span>
+            </button>
+            <button id="btn-help" title="Klavye Kısayolları ve İpuçları" class="btn-control px-2.5 py-1.5 sm:py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-300 font-extrabold text-xs">
+                ?
+            </button>
+        </div>
+    </div>
+
+    <!-- KLAVYE KISAYOLLARI MODALI -->
+    <div id="help-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4">
+        <div class="glass-panel rounded-3xl p-5 max-w-sm w-full text-white border-amber-400/30">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-black text-amber-400 uppercase tracking-wider">Kontroller &amp; Kısayollar</h3>
+                <button id="btn-close-help" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold">✕</button>
+            </div>
+            <div class="flex flex-col gap-2 text-xs text-slate-200 mb-4">
+                <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Bisikletçi Seç (Takımın)</span><kbd class="font-mono font-bold text-amber-300">1 – 6</kbd></div>
+                <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>3D Sahnede Seçim</span><span class="font-bold text-sky-300">Bisikletçiye Tıkla</span></div>
+                <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Duraklat / Devam</span><kbd class="font-mono font-bold text-amber-300">Space</kbd></div>
+                <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Kamera Açısı</span><kbd class="font-mono font-bold text-amber-300">C</kbd></div>
+                <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Sinematik Mod (HUD)</span><kbd class="font-mono font-bold text-amber-300">H</kbd></div>
+                <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Kamera Döndür</span><span class="font-bold text-sky-300">Ekranı Sürükle</span></div>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+                <strong class="text-emerald-300">İpucu:</strong> Yan rüzgarda <strong class="text-sky-300">Eşelon Kur</strong>, son 1 km'de ise <strong class="text-fuchsia-300">Sprint Treni</strong> ile Marco Rossi'yi öne taşı!
+            </p>
+        </div>
+    </div>
+
+    <!-- FİNİŞ SONUÇ EKRANI -->
+    <div id="finish-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
+        <div class="glass-panel rounded-3xl p-6 max-w-md w-full text-white border-amber-400/40">
+            <div class="text-center mb-4">
+                <div class="text-2xl mb-1">🏁</div>
+                <h2 class="text-xl font-black text-amber-400">ETAP TAMAMLANDI!</h2>
+                <p id="finish-subtitle" class="text-xs text-slate-300 mt-1">Resmi Sıralama</p>
+            </div>
+            <div id="finish-table" class="flex flex-col gap-1.5 max-h-64 overflow-y-auto custom-scroll mb-4 text-xs"></div>
+            <button id="btn-finish-restart" class="btn-control w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-red-600 font-black text-sm text-white shadow-lg">
+                🔄 Yeni Yarış Başlat
+            </button>
+        </div>
+    </div>
+
+</body>
+</html>

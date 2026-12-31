@@ -32,6 +32,16 @@ npm run build
 npm run preview
 ```
 
+## GitHub Pages
+
+Canlı adres: https://ylnyorulmaz.com/velespitlegends2/
+
+GitHub Pages kaynak `index.html` dosyasını olduğu gibi yayınlamaz; tarayıcı TypeScript çalıştırmaz. `master` güncellenince `.github/workflows/pages.yml` `npm run build` çalıştırır ve `dist/` çıktısını yayınlar.
+
+Depo ayarında Pages kaynağı **GitHub Actions** olmalı. Kaynak `master` kökü kalırsa sayfa HUD'u gösterir, 3D sahne açılmaz.
+
+Aynı derleme `docs/` içine de konur. Actions kullanmak istemezsen Pages kaynağını `master` dalı ve `/docs` klasörü yap.
+
 ## Mevcut kod neyi, nasıl yapıyor?
 
 ### Parkur, yol ve 3D arazi
