@@ -1,0 +1,45 @@
+import { TEAMS } from '../data/teams';
+import { gameState } from '../state/gameState';
+import { Cyclist } from '../scene/cyclist';
+import { createTeamCar } from '../scene/teamCar';
+import { buildRosterDOM, selectCyclist } from '../ui/hud';
+import { showRadioToast } from './orders';
+
+// ===================== YARIŞ BAŞLATMA / SIFIRLAMA =====================
+export function spawnRaceEntities(): void {
+    // Eski bisikletçileri temizle
+    gameState.cyclists.forEach(c => gameState.scene!.remove(c.root));
+    gameState.cyclists = [];
+    if (gameState.teamCar) gameState.scene!.remove(gameState.teamCar.mesh);
+
+    gameState.raceTime = 0;
+    gameState.raceFinished = false;
+    gameState.komClaimed = false;
+    gameState.finishList = [];
+    gameState.carBottles = 14;
+    gameState.playerTrainActive = false;
+    gameState.playerEchelonActive = false;
+    gameState.followTeamCar = false;
+    gameState.activeCarStatus = 'Hazır';
+    document.getElementById('finish-modal')!.classList.add('hidden');
+
+    let idx = 0;
+    TEAMS.forEach((team, tIdx) => {
+        team.riders.forEach((rDef, rIdx) => {
+            const c = new Cyclist(team, rDef, idx);
+            // Başlangıç grid dizilimi
+            const row = Math.floor(idx / 6);
+            const col = idx % 6;
+            c.progress = 0.022 - row * 0.0016;
+            c.lateral = (col - 2.5) * 1.45;
+            c.targetLateral = c.lateral;
+            gameState.cyclists.push(c);
+            idx++;
+        });
+    });
+
+    gameState.teamCar = createTeamCar();
+    buildRosterDOM();
+    selectCyclist(gameState.cyclists[0]);
+    showRadioToast('🏁 Etap başladı! Takımını yönetmek için telsiz komutlarını kullan.');
+}
