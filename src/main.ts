@@ -8,6 +8,7 @@ import { updateSimulation } from './engine/simulation';
 import { spawnRaceEntities } from './engine/race';
 import { bindEvents } from './ui/events';
 import { updateHUD } from './ui/hud';
+import { bindRiderEffects, initEffects, updateEffects } from './scene/effects';
 
 function initScene(): void {
     gameState.scene = new THREE.Scene();
@@ -45,7 +46,9 @@ function initScene(): void {
 
     buildRoadSpline();
     buildWorld();
+    initEffects();
     spawnRaceEntities();
+    bindRiderEffects();
     bindEvents();
 }
 
@@ -56,6 +59,7 @@ function animate(): void {
     gameState.lastFrameTime = now;
 
     updateSimulation(dt);
+    updateEffects(dt);
     updateCamera(dt);
 
     gameState.uiAccumulator += dt;

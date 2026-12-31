@@ -42,6 +42,8 @@ export class Cyclist {
     bottles: number;
     bottleDrinkTimer: number;
     windExposed: boolean;
+    inDraft: boolean;
+    draftLeader: Cyclist | null;
     currentGrade: number;
     currentCurvature: number;
     finished: boolean;
@@ -113,6 +115,8 @@ export class Cyclist {
         this.bottles = 2;
         this.bottleDrinkTimer = 0;
         this.windExposed = false;
+        this.inDraft = false;
+        this.draftLeader = null;
         this.currentGrade = 0;
         this.currentCurvature = 0;
         this.finished = false;

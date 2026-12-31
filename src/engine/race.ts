@@ -5,6 +5,7 @@ import { createTeamCar } from '../scene/teamCar';
 import { buildRosterDOM, selectCyclist } from '../ui/hud';
 import { showRadioToast } from './orders';
 import { resetTeamAI } from '../ai/teamAI';
+import { bindRiderEffects } from '../scene/effects';
 
 // ===================== YARIŞ BAŞLATMA / SIFIRLAMA =====================
 export function spawnRaceEntities(): void {
@@ -45,6 +46,7 @@ export function spawnRaceEntities(): void {
     });
 
     gameState.teamCar = createTeamCar();
+    bindRiderEffects();
     buildRosterDOM();
     selectCyclist(gameState.cyclists[0]);
     showRadioToast('🏁 Etap başladı! Takımını yönetmek için telsiz komutlarını kullan.');
