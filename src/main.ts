@@ -1,0 +1,94 @@
+import * as THREE from 'three';
+import './styles.css';
+import { gameState } from './state/gameState';
+import { buildRoadSpline } from './scene/road';
+import { buildWorld } from './scene/world';
+import { updateCamera } from './scene/camera';
+import { updateSimulation } from './engine/simulation';
+import { spawnRaceEntities } from './engine/race';
+import { bindEvents } from './ui/events';
+import { updateHUD } from './ui/hud';
+
+function initScene(): void {
+    gameState.scene = new THREE.Scene();
+    gameState.scene.background = new THREE.Color(0x87ceeb);
+    gameState.scene.fog = new THREE.Fog(0x9bd7f0, 120, 420);
+
+    gameState.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 600);
+
+    gameState.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    gameState.renderer.setSize(window.innerWidth, window.innerHeight);
+    gameState.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    gameState.renderer.shadowMap.enabled = true;
+    gameState.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.getElementById('canvas-container')!.appendChild(gameState.renderer.domElement);
+
+    // Işıklandırma
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x3f6212, 0.72);
+    gameState.scene.add(hemi);
+
+    gameState.sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+    gameState.sunLight.position.set(45, 80, 35);
+    gameState.sunLight.castShadow = true;
+    gameState.sunLight.shadow.mapSize.width = 2048;
+    gameState.sunLight.shadow.mapSize.height = 2048;
+    gameState.sunLight.shadow.camera.near = 10;
+    gameState.sunLight.shadow.camera.far = 220;
+    const d = 65;
+    gameState.sunLight.shadow.camera.left = -d;
+    gameState.sunLight.shadow.camera.right = d;
+    gameState.sunLight.shadow.camera.top = d;
+    gameState.sunLight.shadow.camera.bottom = -d;
+    gameState.sunLight.shadow.bias = -0.0005;
+    gameState.scene.add(gameState.sunLight);
+    gameState.scene.add(gameState.sunLight.target);
+
+    buildRoadSpline();
+    buildWorld();
+    spawnRaceEntities();
+    bindEvents();
+}
+
+function animate(): void {
+    requestAnimationFrame(animate);
+    const now = performance.now();
+    const dt = Math.min((now - gameState.lastFrameTime) / 1000, 0.05);
+    gameState.lastFrameTime = now;
+
+    updateSimulation(dt);
+    updateCamera(dt);
+
+    gameState.uiAccumulator += dt;
+    if (gameState.uiAccumulator >= 0.08) {
+        gameState.uiAccumulator = 0;
+        updateHUD();
+    }
+
+    gameState.renderer!.render(gameState.scene!, gameState.camera!);
+}
+
+function bootGame(): void {
+    initScene();
+    gameState.lastFrameTime = performance.now();
+    animate();
+}
+
+function startGame(): void {
+    try {
+        bootGame();
+    } catch (err) {
+        console.error(err);
+        const box = document.getElementById('error-box');
+        const msg = document.getElementById('error-msg');
+        if (box && msg) {
+            msg.textContent = err instanceof Error ? err.message : String(err);
+            box.classList.remove('hidden');
+        }
+    }
+}
+
+if (document.readyState === 'complete') {
+    startGame();
+} else {
+    window.addEventListener('load', startGame);
+}

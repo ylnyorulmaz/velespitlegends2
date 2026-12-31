@@ -1,0 +1,401 @@
+import * as THREE from 'three';
+import { STAGE_KM, WORLD_LENGTH, ROAD_WIDTH, KOM_PROGRESS } from '../data/constants';
+import { clamp, lerp } from './math';
+import { gameState } from '../state/gameState';
+import { sampleRoad } from '../scene/road';
+import { updateLivingWorld } from '../scene/livingWorld';
+import { getPlayerRiders, getPelotonProgress, showRadioToast } from './orders';
+import { updateCommandButtonsUI, openFinishModal } from '../ui/hud';
+
+// ===================== FİZİK, RÜZGAR & YAPAY ZEKA GÜNCELLEMESİ =====================
+export function updateSimulation(dt: number): void {
+    if (gameState.isPaused || gameState.raceFinished) return;
+    const sdt = dt * gameState.simSpeed;
+    gameState.raceTime += sdt;
+
+    // Rüzgar yönü ve hızı zamanla hafifçe değişsin
+    gameState.windChangeTimer += sdt;
+    if (gameState.windChangeTimer > 14) {
+        gameState.windChangeTimer = 0;
+        gameState.windAngle += (Math.random() - 0.5) * 0.55;
+        gameState.windSpeedKmh = clamp(gameState.windSpeedKmh + (Math.random() - 0.5) * 6, 8, 28);
+    }
+
+    const pelotonProg = getPelotonProgress();
+    const leaderProg = gameState.cyclists.reduce((m, c) => Math.max(m, c.progress), 0);
+
+    // Rakipler için basit akıllı AI
+    for (let i = 0; i < gameState.cyclists.length; i++) {
+        const c = gameState.cyclists[i];
+        if (c.team.isPlayer || c.finished) continue;
+
+        if (c.progress > 0.90 && c.role === 'Sprinter' && c.redExplosive > 25) {
+            c.order = 'attack';
+        } else if (c.progress > 0.42 && c.progress < 0.55 && c.role === 'Tırmanış' && c.yellowEffort > 45) {
+            c.order = (Math.random() < 0.015) ? 'attack' : (c.order === 'attack' ? 'attack' : 'pace');
+        } else if (c.progress > 0.10 && c.progress < 0.35 && c.role === 'Puncheur' && c.yellowEffort > 65 && Math.random() < 0.0025) {
+            c.order = 'breakaway';
+        } else if (c.yellowEffort < 22 || c.redExplosive < 15) {
+            c.order = 'conserve';
+        } else if (leaderProg - pelotonProg > 0.025 && c.role === 'Domestik' && c.yellowEffort > 40) {
+            c.order = 'chase';
+        }
+    }
+
+    // Planlı atak kontrolü
+    for (let i = 0; i < gameState.cyclists.length; i++) {
+        const c = gameState.cyclists[i];
+        if (c.plannedAttackKm !== null && c.progress * STAGE_KM >= c.plannedAttackKm) {
+            c.order = 'attack';
+            showRadioToast(`⏱️ PLANLI ATAK! ${c.name} ${c.plannedAttackKm.toFixed(1)} km'de atağa kalktı!`);
+            c.plannedAttackKm = null;
+            updateCommandButtonsUI();
+        }
+    }
+
+    // Kaçış grubu tespiti
+    const breakawayRiders = gameState.cyclists.filter(c => c.progress > pelotonProg + 0.012 && !c.finished);
+
+    // Her bisikletçinin fiziğini güncelle
+    for (let i = 0; i < gameState.cyclists.length; i++) {
+        const c = gameState.cyclists[i];
+        const road = sampleRoad(c.progress);
+        c.currentGrade = road.grade;
+        c.currentCurvature = road.curvature;
+
+        // KOM (Zirve) kontrolü
+        if (!gameState.komClaimed && c.progress >= KOM_PROGRESS) {
+            gameState.komClaimed = true;
+            showRadioToast(`⛰️ ZİRVE (KOM) KAZANANI: ${c.name} (${c.team.name})!`);
+        }
+
+        // Finiş kontrolü
+        if (!c.finished && c.progress >= 0.992) {
+            c.finished = true;
+            c.finishTime = gameState.raceTime;
+            gameState.finishList.push(c);
+            if (gameState.finishList.length === 1) {
+                showRadioToast(`🏁 ETAP ŞAMPİYONU: ${c.name} (${c.team.name})!`);
+            }
+            if (gameState.finishList.length >= 6 || gameState.finishList.every(x => x.team.isPlayer) || gameState.finishList.length === gameState.cyclists.length) {
+                // İlk 6 geçtikten kısa süre sonra veya tüm oyuncu takımı bitirince ekranı aç
+                if (gameState.finishList.length >= 8) {
+                    openFinishModal();
+                }
+            }
+        }
+
+        // --- 10 STAT KATSAYILARI (0.0 – 1.0 normalize) ---
+        const sFlat = (c.stats.flat - 60) / 39;
+        const sMtn  = (c.stats.mountain - 60) / 39;
+        const sPun  = (c.stats.punch - 60) / 39;
+        const sSpr  = (c.stats.sprint - 60) / 39;
+        const sAcc  = (c.stats.accel - 60) / 39;
+        const sSta  = (c.stats.stamina - 60) / 39;
+        const sRes  = (c.stats.resistance - 60) / 39;
+        const sRec  = (c.stats.recovery - 60) / 39;
+        const sTT   = (c.stats.tt - 60) / 39;
+        const sDown = (c.stats.downhill - 60) / 39;
+
+        // --- RÜZGAR & KORUMA (DRAFTING) ---
+        const windVec = new THREE.Vector2(Math.sin(gameState.windAngle), Math.cos(gameState.windAngle));
+        const roadFwd = new THREE.Vector2(road.tan.x, road.tan.z).normalize();
+        const roadRight2D = new THREE.Vector2(road.right.x, road.right.z).normalize();
+        const crossWind = windVec.dot(roadRight2D); // + ise rüzgar sağdan sola/soldan sağa
+        const headWind = -windVec.dot(roadFwd);
+
+        // Önünde yakın bir sürücü var mı?
+        let hasDraft = false;
+        let protectedByTeammate = false;
+        for (let j = 0; j < gameState.cyclists.length; j++) {
+            if (i === j) continue;
+            const o = gameState.cyclists[j];
+            const dProg = (o.progress - c.progress) * WORLD_LENGTH;
+            const dLat = Math.abs(o.lateral - c.lateral);
+            if (dProg > 0.8 && dProg < 5.2 && dLat < 1.35) {
+                hasDraft = true;
+                if (o.team === c.team && o.order === 'protect' && o.protectTarget === c) {
+                    protectedByTeammate = true;
+                }
+                break;
+            }
+        }
+        const inEchelon = (c.order === 'echelon' && c.trainSlot > 0);
+        c.windExposed = !hasDraft && !protectedByTeammate && !inEchelon;
+
+        // --- HEDEF HIZ & YANAL POZİSYON ---
+        let baseSpeed = 12.2 + sFlat * 1.15; // ~44-48 km/s düz yol
+        let targetLat = ((c.index % 6) - 2.5) * 1.15;
+
+        // Eğim etkisi (DAĞ & İNİ)
+        if (road.grade > 0.008) {
+            const climbPenalty = road.grade * (58 - sMtn * 19);
+            baseSpeed -= climbPenalty;
+        } else if (road.grade < -0.008) {
+            const descendBonus = -road.grade * (26 + sDown * 18);
+            baseSpeed += descendBonus;
+        }
+
+        // Viraj hız kaybı (İNİ statı korur)
+        if (road.curvature > 0.12) {
+            baseSpeed -= road.curvature * (1.25 - sDown * 0.65);
+        }
+
+        // Emir bazlı davranış
+        let yellowDrain = 0.0;
+        let redDrain = 0.0;
+        let greenDrain = (0.34 - sSta * 0.14) * (1.0 - sFlat * 0.15);
+
+        if (c.finished) {
+            baseSpeed = 5.0;
+            targetLat = 3.2;
+        } else if (c.order === 'bidon') {
+            if (c.bidonPhase === 'going') {
+                const distToCar = (c.progress - gameState.teamCar!.progress) * WORLD_LENGTH;
+                baseSpeed = distToCar > 3 ? 6.2 : gameState.teamCar!.speed;
+                targetLat = gameState.teamCar!.lateral - 1.4;
+                if (distToCar <= 3.2) {
+                    const take = Math.min(3, gameState.carBottles);
+                    gameState.carBottles = Math.max(0, gameState.carBottles - take);
+                    c.bottles = 2;
+                    c.bidonPhase = 'returning';
+                    gameState.activeCarStatus = 'Matara verildi';
+                    showRadioToast(`🍾 ${c.name} takım arabasından mataraları aldı, gruba dönüyor!`);
+                }
+            } else if (c.bidonPhase === 'returning') {
+                const tgt = c.bidonTarget || getPlayerRiders()[0];
+                baseSpeed += 2.6 + sTT * 0.8;
+                targetLat = tgt.lateral - 0.9;
+                yellowDrain += 1.6;
+                if (c.progress >= tgt.progress - 0.001) {
+                    tgt.bottles = Math.min(2, tgt.bottles + 1);
+                    tgt.greenStamina = Math.min(100, tgt.greenStamina + 14);
+                    tgt.yellowEffort = Math.min(100, tgt.yellowEffort + 18);
+                    c.order = 'conserve';
+                    c.bidonPhase = 'none';
+                    gameState.activeCarStatus = 'Hazır';
+                    showRadioToast(`💧 ${c.name}, ${tgt.name}'e matara teslim etti! (+Enerji)`);
+                }
+            }
+        } else if (c.order === 'protect') {
+            const tgt = c.protectTarget || getPlayerRiders()[0];
+            const idealProg = tgt.progress + 2.3 / WORLD_LENGTH;
+            const err = (idealProg - c.progress) * WORLD_LENGTH;
+            baseSpeed = tgt.speed + clamp(err * 1.4, -3.5, 3.5);
+            targetLat = tgt.lateral + (crossWind > 0 ? 0.5 : -0.5);
+            yellowDrain += 1.4;
+        } else if (c.order === 'train') {
+            const team = getPlayerRiders().filter(x => x.order === 'train');
+            const sprinter = team.find(x => x.role === 'Sprinter');
+            // Son 550m'de sprinter fırlasın
+            if (c === sprinter && c.progress > 0.89 && c.redExplosive > 12) {
+                c.order = 'attack';
+                showRadioToast(`🚀 SPRİNT TRENİ FİNALİ! ${c.name} sprinte fırladı!`);
+            } else {
+                const leadTrain = team.find(x => x.trainSlot === 0) || c;
+                if (c.trainSlot === 0) {
+                    baseSpeed += 2.1 + sTT * 0.85;
+                    yellowDrain += 3.2 - sRes * 0.8;
+                    targetLat = -2.2;
+                    if (c.yellowEffort < 18 && team.length > 1) {
+                        // Yorulan çekici kenara çekilir
+                        c.order = 'conserve';
+                        team.forEach(x => { if (x !== c && x.trainSlot > 0) x.trainSlot--; });
+                    }
+                } else {
+                    const idealProg = leadTrain.progress - (c.trainSlot * 2.4) / WORLD_LENGTH;
+                    const err = (idealProg - c.progress) * WORLD_LENGTH;
+                    baseSpeed = leadTrain.speed + clamp(err * 1.6, -3.0, 3.5);
+                    targetLat = -2.2;
+                    yellowDrain += 0.55;
+                }
+            }
+        } else if (c.order === 'echelon') {
+            const team = getPlayerRiders().filter(x => x.order === 'echelon');
+            const head = team.find(x => x.trainSlot === 0) || c;
+            const windSide = crossWind >= 0 ? 1 : -1;
+            if (c.trainSlot === 0) {
+                baseSpeed += 1.9 + sTT * 0.9;
+                yellowDrain += 2.6 - sRes * 0.7;
+                targetLat = windSide * 2.8;
+            } else {
+                const idealProg = head.progress - (c.trainSlot * 1.9) / WORLD_LENGTH;
+                const err = (idealProg - c.progress) * WORLD_LENGTH;
+                baseSpeed = head.speed + clamp(err * 1.5, -2.8, 3.2);
+                targetLat = clamp(windSide * (2.8 - c.trainSlot * 0.95), -4.2, 4.2);
+                yellowDrain += 0.45;
+            }
+        } else if (c.order === 'attack') {
+            const isClimb = road.grade > 0.03;
+            const burst = isClimb ? (2.3 + sPun * 1.45) : (2.6 + sSpr * 1.65);
+            if (c.redExplosive > 4 && c.yellowEffort > 6) {
+                baseSpeed += burst;
+                targetLat = -3.4; // Sola açılıp atak yap
+                redDrain += isClimb ? (7.5 - sPun * 2.2) : (8.5 - sSpr * 2.5);
+                yellowDrain += 2.8 - sRes * 0.8;
+            } else {
+                c.order = 'pace';
+            }
+        } else if (c.order === 'breakaway') {
+            baseSpeed += 1.55 + sTT * 0.95;
+            targetLat = -1.6 + Math.sin(gameState.raceTime * 0.4 + c.index) * 0.6;
+            // Kaçış grubunda rotasyon tasarrufu
+            const inGroup = breakawayRiders.length >= 2 && breakawayRiders.includes(c);
+            yellowDrain += (inGroup ? 1.55 : 2.35) - sRes * 0.6;
+            if (c.yellowEffort < 14) c.order = 'conserve';
+        } else if (c.order === 'chase') {
+            const gap = (leaderProg - c.progress) * WORLD_LENGTH;
+            if (gap > 6) {
+                baseSpeed += 1.7 + sTT * 0.85;
+                yellowDrain += 2.4 - sRes * 0.65;
+                targetLat = 0.8;
+            } else {
+                c.order = 'conserve';
+            }
+        } else if (c.order === 'pace') {
+            baseSpeed += 0.95 + sFlat * 0.55;
+            yellowDrain += 1.35 - sRes * 0.45;
+        } else {
+            // Pelotonda koruma (conserve)
+            const distFromPeloton = (pelotonProg - c.progress) * WORLD_LENGTH;
+            baseSpeed += clamp(distFromPeloton * 0.12, -1.6, 1.8);
+            // Pelotonda toparlanma (TOP statı)
+            const recRate = (1.6 + sRec * 1.4) * (road.grade < 0 ? 1.5 : 1.0);
+            yellowDrain -= recRate;
+        }
+
+        // Rüzgar direnci (DİR & ZK etkiler)
+        const windDrag = (gameState.windSpeedKmh / 25) * (0.55 + Math.max(0, headWind) * 0.65 + Math.abs(crossWind) * 0.55);
+        if (c.windExposed && !c.finished) {
+            baseSpeed -= windDrag * (0.95 - sTT * 0.32);
+            yellowDrain += windDrag * (1.25 - sRes * 0.45);
+            // Eşelon aktifse korumasız rakipler ekstra yıpranır
+            if (gameState.playerEchelonActive && !c.team.isPlayer && Math.abs(crossWind) > 0.35) {
+                yellowDrain += 1.3;
+                baseSpeed -= 0.7;
+            }
+        } else if (protectedByTeammate) {
+            yellowDrain -= 0.9;
+        }
+
+        // Otomatik su içme (Yeşil bar %65 altına inince)
+        if (c.bottles > 0 && c.greenStamina < 65 && c.bottleDrinkTimer <= 0) {
+            c.bottles--;
+            c.greenStamina = Math.min(100, c.greenStamina + 16);
+            c.yellowEffort = Math.min(100, c.yellowEffort + 10);
+            c.bottleDrinkTimer = 14;
+        }
+        if (c.bottleDrinkTimer > 0) c.bottleDrinkTimer -= sdt;
+
+        // Enerji barlarını güncelle
+        c.greenStamina = clamp(c.greenStamina - greenDrain * sdt, 0, 100);
+        c.yellowEffort = clamp(c.yellowEffort - yellowDrain * sdt, 0, 100);
+        if (redDrain > 0) {
+            c.redExplosive = clamp(c.redExplosive - redDrain * sdt, 0, 100);
+        } else {
+            // Kırmızı bar çok yavaş toparlanır
+            c.redExplosive = clamp(c.redExplosive + (0.45 + sRec * 0.35) * sdt, 0, 100);
+        }
+
+        // Yorgunluk hız cezası
+        if (c.greenStamina < 25) baseSpeed *= (0.76 + (c.greenStamina / 25) * 0.24);
+        if (c.yellowEffort < 12) baseSpeed *= 0.80;
+        baseSpeed = clamp(baseSpeed, 3.8, 22.5);
+
+        // İvmelenme (HIZ statı belirler)
+        const accelRate = 1.6 + sAcc * 2.2;
+        c.speed = lerp(c.speed, baseSpeed, clamp(sdt * accelRate, 0, 1));
+        c.speedKmh = Math.round(c.speed * 3.55);
+
+        // İlerleme & Yanal hareket
+        c.progress = clamp(c.progress + (c.speed * sdt) / WORLD_LENGTH, 0, 0.999);
+        c.targetLateral = clamp(targetLat, -ROAD_WIDTH * 0.42, ROAD_WIDTH * 0.42);
+        c.lateral = lerp(c.lateral, c.targetLateral, clamp(sdt * 2.6, 0, 1));
+    }
+
+    // Yumuşak çarpışma ayrıştırması (bisikletçiler iç içe geçmesin)
+    for (let i = 0; i < gameState.cyclists.length; i++) {
+        for (let j = i + 1; j < gameState.cyclists.length; j++) {
+            const a = gameState.cyclists[i], b = gameState.cyclists[j];
+            const dz = (a.progress - b.progress) * WORLD_LENGTH;
+            const dx = a.lateral - b.lateral;
+            if (Math.abs(dz) < 1.9 && Math.abs(dx) < 0.82) {
+                const push = (0.82 - Math.abs(dx)) * 0.5 * (dx >= 0 ? 1 : -1);
+                a.lateral = clamp(a.lateral + push * 0.45, -ROAD_WIDTH * 0.43, ROAD_WIDTH * 0.43);
+                b.lateral = clamp(b.lateral - push * 0.45, -ROAD_WIDTH * 0.43, ROAD_WIDTH * 0.43);
+            }
+        }
+    }
+
+    // 3D pozisyon, yönelim ve animasyonları uygula
+    const sorted = gameState.cyclists.slice().sort((a, b) => b.progress - a.progress);
+    sorted.forEach((c, idx) => { c.rank = idx + 1; });
+
+    for (let i = 0; i < gameState.cyclists.length; i++) {
+        const c = gameState.cyclists[i];
+        const road = sampleRoad(c.progress);
+        const worldPos = road.pos.clone().addScaledVector(road.right, c.lateral);
+        worldPos.y += 0.08;
+        c.root.position.copy(worldPos);
+
+        // Yol yönüne ve eğimine oturt
+        const lookTarget = worldPos.clone().add(road.tan);
+        c.root.lookAt(lookTarget);
+
+        // Peloton atak yapanı görünce hafifçe kafasını çevirsin
+        c.headTurn = lerp(c.headTurn, (c.order === 'conserve' && leaderProg > c.progress + 0.004) ? 0.25 : 0, clamp(sdt * 3, 0, 1));
+        c.updatePose(sdt);
+    }
+
+    // 3D Takım Arabasını güncelle (Pelotonun 26 birim arkasında)
+    if (gameState.teamCar) {
+        const targetCarProg = clamp(pelotonProg - 28 / WORLD_LENGTH, 0.002, 0.96);
+        const prevProg = gameState.teamCar!.progress;
+        gameState.teamCar!.progress = lerp(gameState.teamCar!.progress, targetCarProg, clamp(sdt * 1.4, 0, 1));
+        gameState.teamCar!.speed = ((gameState.teamCar!.progress - prevProg) * WORLD_LENGTH) / Math.max(sdt, 0.001);
+
+        const carRoad = sampleRoad(gameState.teamCar!.progress);
+        const carPos = carRoad.pos.clone().addScaledVector(carRoad.right, gameState.teamCar!.lateral);
+        carPos.y += 0.08;
+        gameState.teamCar.mesh.position.copy(carPos);
+        gameState.teamCar.mesh.lookAt(carPos.clone().add(carRoad.tan));
+
+        gameState.teamCar.wheels.forEach(w => { w.rotation.x += (gameState.teamCar!.speed / 0.36) * sdt; });
+        const blink = Math.sin(performance.now() * 0.015) > 0;
+        gameState.teamCar.beaconMat.color.setHex(blink ? 0xfbbf24 : 0xd97706);
+    }
+
+    // Ağaçların rüzgarda hafif salınımı
+    const tNow = performance.now() * 0.0015;
+    for (let i = 0; i < gameState.trees.length; i++) {
+        const tr = gameState.trees[i];
+        if (tr.userData.crown) {
+            tr.userData.crown.rotation.z = Math.sin(tNow + tr.userData.swayPhase) * 0.032 * (gameState.windSpeedKmh / 16);
+        }
+    }
+
+    // İnekler, buzağılar ve seyircilerin canlı animasyonları
+    updateLivingWorld(sdt);
+
+    // Rüzgar esintisi çizgileri (Odak çevresinde akar)
+    const focusObj = (gameState.followTeamCar && gameState.teamCar) ? gameState.teamCar.mesh : (gameState.selectedCyclist ? gameState.selectedCyclist.root : null);
+    if (focusObj) {
+        const wdx = Math.sin(gameState.windAngle) * (gameState.windSpeedKmh * 0.85);
+        const wdz = Math.cos(gameState.windAngle) * (gameState.windSpeedKmh * 0.85);
+        for (let i = 0; i < gameState.windLines.length; i++) {
+            const wl = gameState.windLines[i];
+            wl.userData.ox += wdx * wl.userData.spd * sdt;
+            wl.userData.oz += wdz * wl.userData.spd * sdt;
+            if (wl.userData.ox > 32) wl.userData.ox -= 64;
+            if (wl.userData.ox < -32) wl.userData.ox += 64;
+            if (wl.userData.oz > 32) wl.userData.oz -= 64;
+            if (wl.userData.oz < -32) wl.userData.oz += 64;
+            wl.position.set(
+                focusObj.position.x + wl.userData.ox,
+                focusObj.position.y + wl.userData.oy,
+                focusObj.position.z + wl.userData.oz
+            );
+            wl.rotation.y = gameState.windAngle;
+        }
+    }
+}
