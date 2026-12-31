@@ -7,6 +7,7 @@ import { updateLivingWorld } from '../scene/livingWorld';
 import { getPlayerRiders, getPelotonProgress, showRadioToast } from './orders';
 import { updateCommandButtonsUI, openFinishModal } from '../ui/hud';
 import { updateTeamAI } from '../ai/teamAI';
+import { awardFinishSprintPoints, gelDrainFactor, updateRaceTactics } from './tactics';
 
 // ===================== FİZİK, RÜZGAR & YAPAY ZEKA GÜNCELLEMESİ =====================
 export function updateSimulation(dt: number): void {
@@ -26,6 +27,7 @@ export function updateSimulation(dt: number): void {
     const leaderProg = gameState.cyclists.reduce((m, c) => Math.max(m, c.progress), 0);
 
     updateTeamAI(sdt);
+    updateRaceTactics(sdt);
 
     // Planlı atak kontrolü
     for (let i = 0; i < gameState.cyclists.length; i++) {
@@ -51,6 +53,7 @@ export function updateSimulation(dt: number): void {
         // KOM (Zirve) kontrolü
         if (!gameState.komClaimed && c.progress >= KOM_PROGRESS) {
             gameState.komClaimed = true;
+            gameState.komWinner = c;
             showRadioToast(`⛰️ ZİRVE (KOM) KAZANANI: ${c.name} (${c.team.name})!`);
         }
 
@@ -59,6 +62,7 @@ export function updateSimulation(dt: number): void {
             c.finished = true;
             c.finishTime = gameState.raceTime;
             gameState.finishList.push(c);
+            awardFinishSprintPoints(c);
             if (gameState.finishList.length === 1) {
                 showRadioToast(`🏁 ETAP ŞAMPİYONU: ${c.name} (${c.team.name})!`);
             }
@@ -256,7 +260,10 @@ export function updateSimulation(dt: number): void {
                     baseSpeed += 0.35;
                     targetLat = -1.2;
                 }
-                yellowDrain += 0.55 - sRes * 0.2;
+                const inSitGroup = breakawayRiders.length >= 2 && breakawayRiders.includes(c);
+                const relayDrain = (inSitGroup ? 1.55 : 2.35) - sRes * 0.6;
+                yellowDrain += relayDrain * 0.50;
+                yellowDrain -= 0.22;
             } else {
                 baseSpeed += 1.55 + sTT * 0.95;
                 targetLat = -1.6 + Math.sin(gameState.raceTime * 0.4 + c.index) * 0.6;
@@ -266,7 +273,8 @@ export function updateSimulation(dt: number): void {
             }
             if (c.yellowEffort < 14) {
                 c.order = 'conserve';
-                c.breakawayRole = null;
+                c.breakawayRole = 'relay';
+                c.sitOnTimer = 0;
             }
         } else if (c.order === 'chase') {
             const gap = (leaderProg - c.progress) * WORLD_LENGTH;
@@ -311,6 +319,8 @@ export function updateSimulation(dt: number): void {
             c.bottleDrinkTimer = 14;
         }
         if (c.bottleDrinkTimer > 0) c.bottleDrinkTimer -= sdt;
+
+        yellowDrain *= gelDrainFactor(c);
 
         // Enerji barlarını güncelle
         c.greenStamina = clamp(c.greenStamina - greenDrain * sdt, 0, 100);

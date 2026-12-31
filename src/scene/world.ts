@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { STAGE_KM, ROAD_WIDTH, KOM_PROGRESS } from '../data/constants';
+import { STAGE_KM, ROAD_WIDTH, KOM_PROGRESS, INTERMEDIATE_SPRINT_PROGRESS } from '../data/constants';
 import { clamp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import { sampleRoad } from './road';
@@ -118,6 +118,7 @@ export function buildWorld(): void {
 
     // 4. Start, KOM (Zirve), Finiş Kemerleri ve KM Tabelaları
     createArchAtProgress(0.015, 'START • ETAP 1', '#0f172a', '#fbbf24', false);
+    createArchAtProgress(INTERMEDIATE_SPRINT_PROGRESS, 'ARA SPRİNT • PUAN', '#15803d', '#ecfdf5', false);
     createArchAtProgress(KOM_PROGRESS, 'ZİRVE • KOM', '#b91c1c', '#ffffff', false);
     createArchAtProgress(0.992, 'FİNİŞ', '#0f172a', '#ffffff', true);
 

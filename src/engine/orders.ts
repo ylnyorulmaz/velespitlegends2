@@ -111,6 +111,8 @@ export function issueOrder(order: string): void {
 
     // Tekil emirler (Peloton, Tempo, Atak, Kaçış, Kovala)
     r.order = order;
+    if (order === 'breakaway') r.breakawayRole = 'relay';
+    else if (r.breakawayRole === 'sit_on') r.breakawayRole = 'relay';
     const labels = {
         conserve: `${r.name} pelotonda enerji koruyor.`,
         pace: `${r.name} yüksek tempoya geçti!`,

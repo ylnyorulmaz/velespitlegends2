@@ -16,7 +16,11 @@ export function spawnRaceEntities(): void {
     gameState.raceTime = 0;
     gameState.raceFinished = false;
     gameState.komClaimed = false;
+    gameState.komWinner = null;
     gameState.finishList = [];
+    gameState.intermediateOrder = [];
+    gameState.intermediateWarned = false;
+    gameState.sitOnReacted = false;
     gameState.carBottles = 14;
     gameState.playerTrainActive = false;
     gameState.playerEchelonActive = false;

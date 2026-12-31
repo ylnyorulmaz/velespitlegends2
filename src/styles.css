@@ -58,6 +58,7 @@ html, body {
     color: #fcd34d;
     border-color: rgba(251, 191, 36, 0.5);
 }
+#cmd-gel.cmd-active { box-shadow: 0 0 14px rgba(163, 230, 53, 0.7); }
 .hud-element { transition: opacity 0.22s ease, transform 0.22s ease; }
 body.hud-hidden .hud-element {
     opacity: 0;
