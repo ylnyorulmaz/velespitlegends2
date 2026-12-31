@@ -1,0 +1,3143 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Pro Cycling Manager 3D — Anadolu Pro Team</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background: #0f172a;
+            color: #f8fafc;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            cursor: grab;
+        }
+        #canvas-container:active { cursor: grabbing; }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+        }
+        .btn-control {
+            transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease;
+            cursor: pointer;
+        }
+        .btn-control:hover { filter: brightness(1.1); }
+        .btn-control:active { transform: scale(0.95); }
+        .rider-card {
+            transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+            cursor: pointer;
+        }
+        .rider-card.selected {
+            background: rgba(251, 191, 36, 0.18);
+            border-color: rgba(251, 191, 36, 0.75);
+        }
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 99px; }
+        @keyframes windPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.65); }
+            50% { box-shadow: 0 0 0 7px rgba(56, 189, 248, 0); }
+        }
+        .wind-alert { animation: windPulse 1.2s infinite; }
+        .cmd-active {
+            outline: 2px solid #fbbf24;
+            outline-offset: 1px;
+            box-shadow: 0 0 14px rgba(251, 191, 36, 0.55);
+            filter: brightness(1.15);
+        }
+        .tab-btn { transition: all 0.15s ease; cursor: pointer; }
+        .tab-btn.active {
+            background: rgba(251, 191, 36, 0.22);
+            color: #fcd34d;
+            border-color: rgba(251, 191, 36, 0.5);
+        }
+        .hud-element { transition: opacity 0.22s ease, transform 0.22s ease; }
+        body.hud-hidden .hud-element {
+            opacity: 0;
+            pointer-events: none !important;
+            transform: scale(0.98);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Sahne Kapsayıcısı -->
+    <div id="canvas-container"></div>
+
+    <!-- 3D ÜSTÜ CANLI YÜZEN ETİKET (Seçili Bisikletçi) -->
+    <div id="floating-rider-tag" class="hidden fixed z-10 pointer-events-none -translate-x-1/2 -translate-y-full pb-3">
+        <div class="glass-panel rounded-xl px-2.5 py-1 text-white border-amber-400/60 flex items-center gap-2 whitespace-nowrap shadow-xl">
+            <span id="float-rank" class="text-[10px] font-black text-amber-400">#1</span>
+            <span id="float-name" class="text-[11px] font-extrabold text-white">-</span>
+            <span id="float-speed" class="text-[10px] font-bold text-sky-300">42 km/s</span>
+            <span id="float-order" class="text-[9px] font-black px-1.5 py-0.5 rounded bg-white/15 text-amber-200 uppercase">PEL</span>
+        </div>
+        <div class="w-2 h-2 bg-amber-400/90 rotate-45 mx-auto -mt-1"></div>
+    </div>
+
+    <!-- Hata Mesaj Kutusu -->
+    <div id="error-box" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+        <div class="glass-panel rounded-2xl p-5 max-w-md w-full text-center border-red-500/50">
+            <div class="text-red-400 font-black text-base mb-2">Simülasyon Hatası</div>
+            <p id="error-msg" class="text-xs text-slate-300 mb-4"></p>
+            <button onclick="location.reload()" class="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-bold">Yenile</button>
+        </div>
+    </div>
+
+    <!-- ÜST ORTA: Yarış Durumu, Rüzgar Pusulası, Kaçış Farkı ve Telsiz Bildirimi -->
+    <div class="hud-element fixed top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 w-[92vw] max-w-2xl pointer-events-none">
+        <div class="glass-panel rounded-2xl px-3.5 py-2 text-white w-full pointer-events-auto">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 font-black text-[10px] tracking-wider">ETAP 1</span>
+                    <span class="font-extrabold text-white"><span id="hud-dist">0.00</span> <span class="text-slate-400 font-semibold">/ 5.00 km</span></span>
+                    <span class="hidden sm:inline text-[11px] text-slate-400">&bull; Kalan: <strong id="hud-rem" class="text-emerald-300">5.00 km</strong></span>
+                </div>
+
+                <!-- Kaçış Farkı & Rüzgar Pusulası -->
+                <div class="flex items-center gap-2">
+                    <div id="hud-breakaway-pill" class="px-2 py-0.5 rounded-lg bg-orange-500/15 border border-orange-400/30 text-[10px] font-bold text-orange-300">
+                        Kaçış: <span id="hud-gap">Toplu</span>
+                    </div>
+                    <div id="wind-pill" class="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold text-sky-200">
+                        <span id="wind-arrow" class="inline-block text-sky-300 font-black transition-transform duration-300">↑</span>
+                        <span id="wind-text">18 km/s Yan</span>
+                    </div>
+                </div>
+            </div>
+            <!-- İlerleme Çubuğu -->
+            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-1.5">
+                <div id="hud-progress" class="h-full bg-gradient-to-r from-amber-400 via-orange-500 to-red-500 transition-all duration-150" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <!-- Telsiz Bildirimi -->
+        <div id="radio-toast" class="hidden glass-panel rounded-xl px-3.5 py-1.5 text-xs font-bold text-amber-200 border-amber-400/40 shadow-lg max-w-lg text-center">
+            📻 Telsiz hazır!
+        </div>
+    </div>
+
+    <!-- SOL PANEL: Oyuncu Takımı Kadrosu (6 Bisikletçi) ve Telsiz Komutları -->
+    <div class="hud-element fixed top-20 sm:top-4 left-3 z-20 w-[252px] sm:w-[286px] max-h-[calc(100vh-105px)] flex flex-col gap-2">
+        <!-- Takım Kadrosu -->
+        <div class="glass-panel rounded-2xl p-2.5 text-white flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between mb-1.5 px-0.5">
+                <div class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-red-500 shadow"></span>
+                    <span class="text-xs font-black tracking-wide text-white">ANADOLU PRO</span>
+                </div>
+                <span class="text-[10px] font-bold text-sky-300">🚗 Stok: <span id="car-bottles">14</span>🍾</span>
+            </div>
+            <div id="roster-list" class="flex flex-col gap-1 overflow-y-auto custom-scroll pr-0.5 max-h-[245px]"></div>
+        </div>
+
+        <!-- Telsiz Komut Paneli -->
+        <div id="radio-panel" class="glass-panel rounded-2xl p-2.5 text-white">
+            <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">📻 Telsiz: <span id="radio-target" class="text-white">-</span></span>
+                <span id="radio-plan-badge" class="hidden text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-300">PLAN</span>
+            </div>
+
+            <!-- Satır 1: Temel Hız / Atak -->
+            <div class="grid grid-cols-3 gap-1.5 mb-1.5">
+                <button id="cmd-conserve" title="Peloton içinde rüzgardan korunup enerji toparlar" class="btn-control py-1.5 px-1 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-[10px] font-bold text-slate-100 flex flex-col items-center">
+                    <span>🛡️</span><span>Peloton</span>
+                </button>
+                <button id="cmd-pace" title="Yüksek ve dengeli tempo sürer (Sarı bar kullanır)" class="btn-control py-1.5 px-1 rounded-xl bg-sky-600/90 hover:bg-sky-500 text-[10px] font-bold text-white flex flex-col items-center">
+                    <span>⚡</span><span>Tempo</span>
+                </button>
+                <button id="cmd-attack" title="Ayakta patlayıcı atak / sprint (Kırmızı bar kullanır)" class="btn-control py-1.5 px-1 rounded-xl bg-gradient-to-br from-amber-500 to-red-600 text-[10px] font-extrabold text-white flex flex-col items-center shadow-md">
+                    <span>🔥</span><span>ATAK!</span>
+                </button>
+            </div>
+
+            <!-- Satır 2: Kaçış & Matara -->
+            <div class="grid grid-cols-3 gap-1.5 mb-1.5">
+                <button id="cmd-breakaway" title="Ön kaçış grubuna katılıp rotasyonla fark açar" class="btn-control py-1.5 px-1 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 text-[10px] font-extrabold text-white flex flex-col items-center">
+                    <span>🚀</span><span>Kaçışa Gir</span>
+                </button>
+                <button id="cmd-chase" title="Öndeki kaçış grubunu yakalamak için tempoyu yükseltir" class="btn-control py-1.5 px-1 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-[10px] font-bold text-white flex flex-col items-center">
+                    <span>🎯</span><span>Kovala</span>
+                </button>
+                <button id="cmd-bidon" title="Uygun domestiği 3D takım arabasına gönderip matara getirir" class="btn-control py-1.5 px-1 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 text-[10px] font-extrabold text-white flex flex-col items-center">
+                    <span>🍾</span><span>Matara Al</span>
+                </button>
+            </div>
+
+            <!-- Satır 3: Takım Rolü, Sprint Treni & Yan Rüzgar Eşelonu -->
+            <div class="grid grid-cols-3 gap-1.5 mb-2">
+                <button id="cmd-protect" title="Domestiği liderin önüne yerleştirip rüzgardan korur" class="btn-control py-1.5 px-1 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-[10px] font-extrabold text-white flex flex-col items-center">
+                    <span>🤝</span><span>Lideri Koru</span>
+                </button>
+                <button id="cmd-train" title="Takımı sprinter için tek sıra sprint trenine dizer (Aç/Kapa)" class="btn-control py-1.5 px-1 rounded-xl bg-gradient-to-br from-fuchsia-600 to-purple-700 text-[10px] font-extrabold text-white flex flex-col items-center">
+                    <span>🚂</span><span>Sprint Treni</span>
+                </button>
+                <button id="cmd-echelon" title="Yan rüzgarda diyagonal eşelon kurarak rakipleri koparır (Aç/Kapa)" class="btn-control py-1.5 px-1 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-600 text-[10px] font-extrabold text-white flex flex-col items-center">
+                    <span>🌬️</span><span>Eşelon Kur</span>
+                </button>
+            </div>
+
+            <!-- Planlı Atak Emri -->
+            <div class="flex items-center gap-1.5 pt-1.5 border-t border-white/10">
+                <input id="plan-km-input" type="number" step="0.2" min="0.5" max="4.8" value="2.2" class="w-16 px-2 py-1 rounded-lg bg-slate-900/90 border border-white/15 text-xs font-bold text-amber-300 text-center focus:outline-none focus:border-amber-400" />
+                <span class="text-[10px] text-slate-400 font-bold">km'de</span>
+                <button id="btn-set-plan" class="btn-control flex-1 py-1 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-[10px] font-extrabold text-amber-200">
+                    ⏱️ Atak Planla
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SAĞ ÜST: Sekmeli Kompakt Telemetri, 10 Stat & Takımlar -->
+    <div class="hud-element fixed top-20 sm:top-4 right-3 z-20 hidden md:flex flex-col gap-2 w-64">
+        <div class="glass-panel rounded-2xl p-2.5 text-white">
+            <div class="grid grid-cols-3 gap-1 mb-2">
+                <button data-rtab="telemetry" class="tab-btn active border border-white/10 rounded-lg py-1 text-[10px] font-extrabold">Telemetri</button>
+                <button data-rtab="stats" class="tab-btn border border-white/10 rounded-lg py-1 text-[10px] font-extrabold text-slate-300">10 Stat</button>
+                <button data-rtab="teams" class="tab-btn border border-white/10 rounded-lg py-1 text-[10px] font-extrabold text-slate-300">Takımlar</button>
+            </div>
+
+            <div class="flex items-center justify-between mb-0.5">
+                <div id="focus-name" class="text-sm font-extrabold text-white leading-tight truncate pr-1">-</div>
+                <span id="focus-rank" class="text-[11px] font-extrabold px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 shrink-0">#1</span>
+            </div>
+            <div id="focus-status" class="text-[11px] text-emerald-300 font-semibold mb-2 truncate">Pelotonda</div>
+
+            <!-- SEKME 1: TELEMETRİ -->
+            <div id="rtab-telemetry">
+                <div class="grid grid-cols-2 gap-1.5 text-center mb-2">
+                    <div class="bg-white/5 rounded-xl p-1.5">
+                        <div class="text-[9px] text-slate-400 uppercase font-semibold">Hız</div>
+                        <div class="text-sm font-extrabold"><span id="focus-speed">42</span> <span class="text-[9px] font-normal text-slate-400">km/s</span></div>
+                    </div>
+                    <div class="bg-white/5 rounded-xl p-1.5">
+                        <div class="text-[9px] text-slate-400 uppercase font-semibold">Matara / Eğim</div>
+                        <div class="text-xs font-extrabold">
+                            <span class="text-sky-300"><span id="focus-bottles">2</span>🍾</span>
+                            <span class="text-slate-500 mx-0.5">&bull;</span>
+                            <span id="focus-grade" class="text-emerald-400">0.0%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white/5 rounded-xl p-2 flex flex-col gap-1.5">
+                    <div>
+                        <div class="flex justify-between text-[9px] font-bold mb-0.5">
+                            <span class="text-emerald-400">DAYANIKLILIK (YEŞİL)</span>
+                            <span id="focus-green-txt" class="text-emerald-200">100%</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                            <div id="focus-green-bar" class="h-full bg-emerald-400 transition-all duration-150" style="width:100%"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[9px] font-bold mb-0.5">
+                            <span class="text-amber-300">ANLIK EFOR (SARI)</span>
+                            <span id="focus-yellow-txt" class="text-amber-100">100%</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                            <div id="focus-yellow-bar" class="h-full bg-amber-400 transition-all duration-150" style="width:100%"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-[9px] font-bold mb-0.5">
+                            <span class="text-rose-400">PATLAYICI (KIRMIZI)</span>
+                            <span id="focus-red-txt" class="text-rose-200">100%</span>
+                        </div>
+                        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                            <div id="focus-red-bar" class="h-full bg-rose-500 transition-all duration-150" style="width:100%"></div>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between text-[9px] pt-0.5 border-t border-white/10">
+                        <span class="text-slate-400 font-semibold">Rüzgar Yükü:</span>
+                        <span id="focus-wind-exp" class="font-extrabold text-sky-300">Korumalı</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SEKME 2: 10 STAT -->
+            <div id="rtab-stats" class="hidden">
+                <div class="bg-slate-900/60 rounded-xl p-2 border border-white/10">
+                    <div class="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5">Sürücü Özellikleri (0–99)</div>
+                    <div id="focus-stats-grid" class="grid grid-cols-5 gap-1 text-center"></div>
+                    <div class="mt-2 pt-1.5 border-t border-white/10 text-[9px] text-slate-400 leading-relaxed">
+                        <span class="text-amber-300 font-bold">88+</span> Elit &bull;
+                        <span class="text-emerald-300 font-bold">80+</span> Güçlü &bull;
+                        Detay için kutuların üstüne gel.
+                    </div>
+                </div>
+            </div>
+
+            <!-- SEKME 3: TAKIMLAR -->
+            <div id="rtab-teams" class="hidden">
+                <div class="bg-slate-900/60 rounded-xl p-2.5 border border-white/10 text-[11px] flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>Anadolu Pro (Sen)</span>
+                        <span class="text-slate-400 font-semibold">6</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>Alpler Aero</span>
+                        <span class="text-slate-400 font-semibold">6</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Zümrüt Velo</span>
+                        <span class="text-slate-400 font-semibold">6</span>
+                    </div>
+                    <div class="flex items-center justify-between pt-1.5 border-t border-white/10 text-[10px]">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2 rounded-sm bg-red-500 border border-white"></span>Takım Arabası</span>
+                        <span id="car-status-hud" class="text-sky-300 font-bold">Hazır</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SAĞ ALT: Eğim Profili ve Etap Mini Map -->
+    <div class="hud-element fixed bottom-16 sm:bottom-4 right-3 z-20 flex flex-col gap-2 items-end">
+        <!-- Yükseklik & Eğim Profili -->
+        <div class="glass-panel rounded-2xl p-2 w-52 sm:w-64">
+            <div class="flex items-center justify-between text-[10px] font-extrabold mb-1 px-0.5">
+                <span class="text-slate-300 uppercase tracking-wider">⛰️ Eğim Profili</span>
+                <span id="profile-grade-badge" class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">0.0%</span>
+            </div>
+            <canvas id="elev-canvas" width="240" height="68" class="w-full h-[64px] rounded-lg bg-slate-950/60"></canvas>
+        </div>
+
+        <!-- Mini Map -->
+        <div class="glass-panel rounded-2xl p-2 w-52 sm:w-64">
+            <div class="flex items-center justify-between text-[10px] font-extrabold mb-1 px-0.5">
+                <span class="text-slate-300 uppercase tracking-wider">🗺️ Etap Haritası</span>
+                <span class="text-amber-300">5.0 KM</span>
+            </div>
+            <canvas id="minimap-canvas" width="240" height="120" class="w-full h-[110px] rounded-lg bg-slate-950/65"></canvas>
+        </div>
+    </div>
+
+    <!-- ALT ORTA: Kamera ve Yarış Kontrol Butonları -->
+    <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[94vw] sm:w-auto">
+        <div class="glass-panel rounded-2xl p-1.5 sm:p-2 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+            <button id="btn-restart" title="Yarışı sıfırdan başlat" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-xs flex items-center gap-1.5 shadow">
+                <span>🔄</span><span class="hidden sm:inline">Yeni Yarış</span>
+            </button>
+            <button id="btn-pause" title="Duraklat / Devam (Space)" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-white font-semibold text-xs flex items-center gap-1">
+                <span id="pause-icon">⏸</span><span id="pause-text">Duraklat</span>
+            </button>
+            <button id="btn-cam" title="Kamera açısını değiştir (C)" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-sky-600/90 hover:bg-sky-500 text-white font-semibold text-xs flex items-center gap-1">
+                <span>🎥</span><span id="cam-text">Kuş Bakışı</span>
+            </button>
+            <button id="btn-car-cam" title="3D Takım Arabasına odaklan" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-red-600/85 hover:bg-red-500 text-white font-semibold text-xs flex items-center gap-1">
+                <span>🚗</span><span class="hidden sm:inline">Takım Arabası</span>
+            </button>
+            <button id="btn-speed" title="Simülasyon hızını değiştir" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-amber-300 font-bold text-xs">
+                <span id="speed-text">1.0x Hız</span>
+            </button>
+            <button id="btn-sound" title="Doğa ve İnek Seslerini Aç/Kapa" class="btn-control px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-emerald-300 font-bold text-xs">
+                <span id="sound-icon">🔊</span>
+            </button>
+            <button id="btn-hud-toggle" title="Sinematik Mod: Panelleri gizle/göster (H)" class="btn-control px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 font-bold text-xs">
+                <span id="hud-toggle-icon">👁️</span>
+            </button>
+            <button id="btn-help" title="Klavye Kısayolları ve İpuçları" class="btn-control px-2.5 py-1.5 sm:py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-300 font-extrabold text-xs">
+                ?
+            </button>
+        </div>
+    </div>
+
+    <!-- KLAVYE KISAYOLLARI MODALI -->
+    <div id="help-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4">
+        <div class="glass-panel rounded-3xl p-5 max-w-sm w-full text-white border-amber-400/30">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-black text-amber-400 uppercase tracking-wider">Kontroller &amp; Kısayollar</h3>
+                <button id="btn-close-help" class="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold">✕</button>
+            </div>
+            <div class="flex flex-col gap-2 text-xs text-slate-200 mb-4">
+                <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Bisikletçi Seç (Takımın)</span><kbd class="font-mono font-bold text-amber-300">1 – 6</kbd></div>
+                <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>3D Sahnede Seçim</span><span class="font-bold text-sky-300">Bisikletçiye Tıkla</span></div>
+                <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Duraklat / Devam</span><kbd class="font-mono font-bold text-amber-300">Space</kbd></div>
+                <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Kamera Açısı</span><kbd class="font-mono font-bold text-amber-300">C</kbd></div>
+                <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Sinematik Mod (HUD)</span><kbd class="font-mono font-bold text-amber-300">H</kbd></div>
+                <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Kamera Döndür</span><span class="font-bold text-sky-300">Ekranı Sürükle</span></div>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+                <strong class="text-emerald-300">İpucu:</strong> Yan rüzgarda <strong class="text-sky-300">Eşelon Kur</strong>, son 1 km'de ise <strong class="text-fuchsia-300">Sprint Treni</strong> ile Marco Rossi'yi öne taşı!
+            </p>
+        </div>
+    </div>
+
+    <!-- FİNİŞ SONUÇ EKRANI -->
+    <div id="finish-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
+        <div class="glass-panel rounded-3xl p-6 max-w-md w-full text-white border-amber-400/40">
+            <div class="text-center mb-4">
+                <div class="text-2xl mb-1">🏁</div>
+                <h2 class="text-xl font-black text-amber-400">ETAP TAMAMLANDI!</h2>
+                <p id="finish-subtitle" class="text-xs text-slate-300 mt-1">Resmi Sıralama</p>
+            </div>
+            <div id="finish-table" class="flex flex-col gap-1.5 max-h-64 overflow-y-auto custom-scroll mb-4 text-xs"></div>
+            <button id="btn-finish-restart" class="btn-control w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-red-600 font-black text-sm text-white shadow-lg">
+                🔄 Yeni Yarış Başlat
+            </button>
+        </div>
+    </div>
+
+    <script>
+    (function () {
+        'use strict';
+
+        // ===================== SABİTLER & YARDIMCILAR =====================
+        const STAGE_KM = 5.0;
+        const WORLD_LENGTH = 1550; // 1550 birim = 5.0 km (310 birim/km)
+        const ROAD_WIDTH = 11.5;
+        const KOM_PROGRESS = 0.54; // ~2.7 km zirve
+
+        const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+        const lerp = (a, b, t) => a + (b - a) * t;
+
+        // 10 Bisikletçi Özelliği Etiketleri
+        const STAT_META = [
+            { key: 'flat',       short: 'DÜZ', full: 'Düz Yol (Flat)' },
+            { key: 'mountain',   short: 'DAĞ', full: 'Tırmanış (Mountain)' },
+            { key: 'punch',      short: 'TEP', full: 'Tepe Patlayıcılığı (Punch)' },
+            { key: 'sprint',     short: 'SPR', full: 'Sprint' },
+            { key: 'accel',      short: 'HIZ', full: 'Hızlanma (Acceleration)' },
+            { key: 'stamina',    short: 'DAY', full: 'Dayanıklılık (Stamina)' },
+            { key: 'resistance', short: 'DİR', full: 'Direnç (Resistance)' },
+            { key: 'recovery',   short: 'TOP', full: 'Toparlanma (Recovery)' },
+            { key: 'tt',         short: 'ZK',  full: 'Zamana Karşı (Time Trial)' },
+            { key: 'downhill',   short: 'İNİ', full: 'İniş ve Viraj (Downhill)' }
+        ];
+
+        // 3 Takım ve 18 Sürücü (Her biri 10 statlı)
+        const TEAMS = [
+            {
+                id: 'anadolu', name: 'Anadolu Pro', isPlayer: true,
+                primary: 0xdc2626, secondary: 0xfbbf24, hex: '#ef4444',
+                riders: [
+                    { name: 'Kaan Demir',   num: '01', role: 'Lider',     stats: { flat:83, mountain:91, punch:88, sprint:72, accel:81, stamina:90, resistance:87, recovery:88, tt:82, downhill:84 } },
+                    { name: 'Lucas Silva',  num: '02', role: 'Tırmanış',  stats: { flat:76, mountain:93, punch:86, sprint:68, accel:79, stamina:86, resistance:84, recovery:85, tt:75, downhill:81 } },
+                    { name: 'Marco Rossi',  num: '03', role: 'Sprinter',  stats: { flat:85, mountain:68, punch:78, sprint:95, accel:93, stamina:80, resistance:79, recovery:82, tt:76, downhill:83 } },
+                    { name: 'Emre Yılmaz',  num: '04', role: 'Puncheur',  stats: { flat:82, mountain:82, punch:91, sprint:81, accel:86, stamina:84, resistance:85, recovery:83, tt:80, downhill:88 } },
+                    { name: 'Mert Kaya',    num: '05', role: 'Domestik',  stats: { flat:88, mountain:75, punch:74, sprint:75, accel:77, stamina:89, resistance:88, recovery:86, tt:89, downhill:80 } },
+                    { name: 'Can Arslan',   num: '06', role: 'Domestik',  stats: { flat:86, mountain:78, punch:76, sprint:74, accel:78, stamina:88, resistance:86, recovery:87, tt:85, downhill:82 } }
+                ]
+            },
+            {
+                id: 'alpler', name: 'Alpler Aero', isPlayer: false,
+                primary: 0x2563eb, secondary: 0x38bdf8, hex: '#3b82f6',
+                riders: [
+                    { name: 'L. Moreau',   num: '11', role: 'Lider',    stats: { flat:84, mountain:90, punch:85, sprint:74, accel:80, stamina:89, resistance:86, recovery:87, tt:84, downhill:86 } },
+                    { name: 'M. Weber',    num: '12', role: 'Tırmanış', stats: { flat:77, mountain:89, punch:83, sprint:69, accel:77, stamina:85, resistance:83, recovery:84, tt:76, downhill:80 } },
+                    { name: 'T. Van Dijk', num: '13', role: 'Sprinter', stats: { flat:86, mountain:69, punch:77, sprint:92, accel:90, stamina:81, resistance:80, recovery:81, tt:78, downhill:82 } },
+                    { name: 'J. Laurent',  num: '14', role: 'Puncheur', stats: { flat:81, mountain:80, punch:88, sprint:80, accel:84, stamina:83, resistance:82, recovery:82, tt:79, downhill:85 } },
+                    { name: 'H. Keller',   num: '15', role: 'Domestik', stats: { flat:85, mountain:74, punch:73, sprint:74, accel:76, stamina:86, resistance:85, recovery:84, tt:86, downhill:79 } },
+                    { name: 'P. Bernard',  num: '16', role: 'Domestik', stats: { flat:84, mountain:76, punch:75, sprint:73, accel:76, stamina:85, resistance:84, recovery:85, tt:83, downhill:80 } }
+                ]
+            },
+            {
+                id: 'zumrut', name: 'Zümrüt Velo', isPlayer: false,
+                primary: 0x059669, secondary: 0xa7f3d0, hex: '#10b981',
+                riders: [
+                    { name: 'C. Mendoza', num: '21', role: 'Lider',    stats: { flat:82, mountain:91, punch:86, sprint:73, accel:81, stamina:88, resistance:85, recovery:86, tt:81, downhill:85 } },
+                    { name: 'A. Conti',   num: '22', role: 'Tırmanış', stats: { flat:78, mountain:88, punch:84, sprint:71, accel:78, stamina:84, resistance:82, recovery:83, tt:77, downhill:84 } },
+                    { name: 'S. Bennett', num: '23', role: 'Sprinter', stats: { flat:84, mountain:67, punch:76, sprint:91, accel:89, stamina:80, resistance:78, recovery:80, tt:75, downhill:81 } },
+                    { name: 'D. Novak',   num: '24', role: 'Puncheur', stats: { flat:82, mountain:81, punch:87, sprint:79, accel:83, stamina:83, resistance:83, recovery:81, tt:80, downhill:84 } },
+                    { name: 'R. Costa',   num: '25', role: 'Domestik', stats: { flat:84, mountain:75, punch:74, sprint:73, accel:75, stamina:85, resistance:84, recovery:83, tt:84, downhill:79 } },
+                    { name: 'F. Lind',    num: '26', role: 'Domestik', stats: { flat:83, mountain:75, punch:74, sprint:72, accel:75, stamina:84, resistance:83, recovery:84, tt:82, downhill:80 } }
+                ]
+            }
+        ];
+
+        // ===================== GLOBAL SİMÜLASYON DURUMU =====================
+        let scene, camera, renderer, sunLight;
+        let roadCurve, roadSamples = [], trees = [], windLines = [];
+        let cows = [], spectators = [];
+        let audioCtx = null, soundEnabled = true;
+        let cyclists = [], selectedCyclist = null;
+        let teamCar = null;
+        let raycaster = new THREE.Raycaster();
+        let mouseNDC = new THREE.Vector2();
+
+        let raceTime = 0;
+        let simSpeed = 1.0;
+        let isPaused = false;
+        let raceFinished = false;
+        let komClaimed = false;
+        let finishList = [];
+
+        // Takım taktik durumları
+        let carBottles = 14;
+        let playerTrainActive = false;
+        let playerEchelonActive = false;
+        let followTeamCar = false;
+        let activeCarStatus = 'Hazır';
+
+        // Rüzgar sistemi
+        let windAngle = Math.PI * 0.48;
+        let windSpeedKmh = 18;
+        let windChangeTimer = 0;
+
+        // Kamera kontrolü
+        const CAM_MODES = ['Kuş Bakışı', 'Helikopter', 'Yakın Takip'];
+        let camModeIdx = 0;
+        let userYawOffset = 0;
+        let userPitchOffset = 0;
+        let isDragging = false;
+        let lastPointerX = 0, lastPointerY = 0;
+        let pointerDownX = 0, pointerDownY = 0;
+        let camPosCurrent = new THREE.Vector3(0, 44, 28);
+        let camLookCurrent = new THREE.Vector3(0, 0, -15);
+        let lastFrameTime = performance.now();
+        let radioTimeout = null;
+        let uiAccumulator = 0;
+
+        // ===================== PARKUR & YÜKSEKLİK MODELİ =====================
+        function getElevationAtProgress(t) {
+            const climb1 = Math.exp(-Math.pow((t - 0.54) / 0.16, 2)) * 34;
+            const climb2 = Math.exp(-Math.pow((t - 0.82) / 0.075, 2)) * 13;
+            const edgeFade = Math.sin(clamp(t, 0, 1) * Math.PI);
+            return (climb1 + climb2) * (0.2 + 0.8 * edgeFade);
+        }
+
+        function buildRoadSpline() {
+            const pts = [];
+            const numCtrl = 46;
+            for (let i = 0; i <= numCtrl; i++) {
+                const t = i / numCtrl;
+                const z = -t * WORLD_LENGTH;
+                const x = Math.sin(t * Math.PI * 3.2) * 85 + Math.sin(t * Math.PI * 7.5) * 26;
+                const y = getElevationAtProgress(t);
+                pts.push(new THREE.Vector3(x, y, z));
+            }
+            roadCurve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
+
+            roadSamples = [];
+            const N = 600;
+            for (let i = 0; i <= N; i++) {
+                const t = i / N;
+                const pos = roadCurve.getPoint(t);
+                const tan = roadCurve.getTangent(t).normalize();
+                const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
+                const horizLen = Math.hypot(tan.x, tan.z) || 0.001;
+                const grade = tan.y / horizLen;
+                roadSamples.push({ t, pos, tan, right, grade, curvature: 0 });
+            }
+            for (let i = 1; i < N; i++) {
+                const prev = roadSamples[i - 1].tan;
+                const next = roadSamples[i + 1].tan;
+                const dYaw = Math.hypot(next.x - prev.x, next.z - prev.z);
+                roadSamples[i].curvature = dYaw * 18;
+            }
+        }
+
+        function sampleRoad(t) {
+            const ct = clamp(t, 0, 1);
+            const idxF = ct * (roadSamples.length - 1);
+            const i0 = Math.floor(idxF);
+            const i1 = Math.min(i0 + 1, roadSamples.length - 1);
+            const frac = idxF - i0;
+            const a = roadSamples[i0];
+            const b = roadSamples[i1];
+            const pos = new THREE.Vector3().lerpVectors(a.pos, b.pos, frac);
+            const tan = new THREE.Vector3().lerpVectors(a.tan, b.tan, frac).normalize();
+            const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
+            const grade = lerp(a.grade, b.grade, frac);
+            const curvature = lerp(a.curvature, b.curvature, frac);
+            return { pos, tan, right, grade, curvature };
+        }
+
+        // ===================== PROSEDÜREL DOKULAR =====================
+        function createAsphaltTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256; c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#333942';
+            ctx.fillRect(0, 0, 256, 512);
+            for (let i = 0; i < 4500; i++) {
+                const v = 42 + Math.floor(Math.random() * 28);
+                ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+                ctx.fillRect(Math.random() * 256, Math.random() * 512, 2, 2);
+            }
+            ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
+            ctx.fillRect(10, 0, 5, 512);
+            ctx.fillRect(241, 0, 5, 512);
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.78)';
+            for (let y = 0; y < 512; y += 64) {
+                ctx.fillRect(126, y, 4, 34);
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(1, 130);
+            tex.anisotropy = 8;
+            return tex;
+        }
+
+        function createGrassTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512; c.height = 512;
+            const ctx = c.getContext('2d');
+
+            // Zengin çayır taban gradyanı
+            const grad = ctx.createLinearGradient(0, 0, 512, 512);
+            grad.addColorStop(0, '#3e6e2e');
+            grad.addColorStop(0.5, '#4b7e34');
+            grad.addColorStop(1, '#39652a');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 512, 512);
+
+            // Doğal çayır renk yamaları (güneşli / gölgeli ot alanları)
+            for (let i = 0; i < 90; i++) {
+                const x = Math.random() * 512;
+                const y = Math.random() * 512;
+                const r = 18 + Math.random() * 48;
+                const isLight = Math.random() > 0.45;
+                ctx.fillStyle = isLight ? 'rgba(118, 168, 68, 0.14)' : 'rgba(34, 68, 28, 0.16)';
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // İnce çimen bıçakları ve ot tutamları
+            for (let i = 0; i < 6500; i++) {
+                const x = Math.random() * 512;
+                const y = Math.random() * 512;
+                const len = 3 + Math.random() * 6;
+                const g = 92 + Math.floor(Math.random() * 62);
+                ctx.strokeStyle = `rgba(${Math.floor(g * 0.58)}, ${g}, ${Math.floor(g * 0.36)}, 0.55)`;
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineTo(x + (Math.random() - 0.5) * 3, y - len);
+                ctx.stroke();
+            }
+
+            // Kuru saman / toprak mikro dokusu
+            for (let i = 0; i < 600; i++) {
+                ctx.fillStyle = 'rgba(138, 126, 72, 0.25)';
+                ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+            }
+
+            // Mikro kır çiçeği benekleri (papatya, sarı yonca, gelincik)
+            const microColors = ['#fef9c3', '#fde047', '#ffffff', '#f87171', '#c084fc'];
+            for (let i = 0; i < 240; i++) {
+                ctx.fillStyle = microColors[Math.floor(Math.random() * microColors.length)];
+                ctx.globalAlpha = 0.65;
+                ctx.beginPath();
+                ctx.arc(Math.random() * 512, Math.random() * 512, 1.1 + Math.random() * 1.1, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1.0;
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(34, 125);
+            tex.anisotropy = 8;
+            return tex;
+        }
+
+        function createJerseyTexture(primaryHex, secondaryHex, numberStr) {
+            const c = document.createElement('canvas');
+            c.width = 256; c.height = 256;
+            const ctx = c.getContext('2d');
+            const pCol = '#' + primaryHex.toString(16).padStart(6, '0');
+            const sCol = '#' + secondaryHex.toString(16).padStart(6, '0');
+
+            ctx.fillStyle = pCol;
+            ctx.fillRect(0, 0, 256, 256);
+            ctx.fillStyle = sCol;
+            ctx.fillRect(0, 92, 256, 26);
+            ctx.fillStyle = 'rgba(15,23,42,0.28)';
+            ctx.fillRect(0, 118, 256, 10);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(96, 140, 64, 52);
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 34px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(numberStr, 128, 167);
+
+            return new THREE.CanvasTexture(c);
+        }
+
+        function createBannerTexture(text, bgColor, textColor, isCheckered) {
+            const c = document.createElement('canvas');
+            c.width = 512; c.height = 128;
+            const ctx = c.getContext('2d');
+            if (isCheckered) {
+                const sz = 32;
+                for (let y = 0; y < 128; y += sz) {
+                    for (let x = 0; x < 512; x += sz) {
+                        ctx.fillStyle = ((x / sz + y / sz) % 2 === 0) ? '#ffffff' : '#0f172a';
+                        ctx.fillRect(x, y, sz, sz);
+                    }
+                }
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+                ctx.fillRect(116, 24, 280, 80);
+            } else {
+                ctx.fillStyle = bgColor;
+                ctx.fillRect(0, 0, 512, 128);
+            }
+            ctx.fillStyle = textColor;
+            ctx.font = '900 46px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 256, 66);
+            return new THREE.CanvasTexture(c);
+        }
+
+        // ===================== DÜNYA İNŞASI (YOL, ARAZİ, AĞAÇLAR, KEMERLER) =====================
+        function getTerrainY(roadSample, worldX, worldZ, distFromRoad) {
+            const halfW = ROAD_WIDTH * 0.5;
+            if (distFromRoad <= halfW + 2.5) {
+                return roadSample.pos.y - 0.28;
+            }
+            const factor = clamp((distFromRoad - (halfW + 2.5)) / 38, 0, 1);
+            const hill = Math.sin(worldX * 0.032) * Math.cos(worldZ * 0.025) * 14 + Math.sin(worldZ * 0.07) * 4;
+            return roadSample.pos.y - 0.25 + hill * factor;
+        }
+
+        function buildWorld() {
+            // 1. Asfalt Yol Şeridi
+            const segs = 500;
+            const positions = [];
+            const uvs = [];
+            const indices = [];
+            const halfW = ROAD_WIDTH * 0.5;
+
+            for (let i = 0; i <= segs; i++) {
+                const t = i / segs;
+                const s = sampleRoad(t);
+                const leftP = s.pos.clone().addScaledVector(s.right, -halfW);
+                const rightP = s.pos.clone().addScaledVector(s.right, halfW);
+                positions.push(leftP.x, leftP.y + 0.08, leftP.z);
+                positions.push(rightP.x, rightP.y + 0.08, rightP.z);
+                uvs.push(0, t);
+                uvs.push(1, t);
+                if (i < segs) {
+                    const b = i * 2;
+                    indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+                }
+            }
+            const roadGeo = new THREE.BufferGeometry();
+            roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+            roadGeo.setIndex(indices);
+            roadGeo.computeVertexNormals();
+
+            const roadMat = new THREE.MeshStandardMaterial({
+                map: createAsphaltTexture(),
+                roughness: 0.88,
+                metalness: 0.05
+            });
+            const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+            roadMesh.receiveShadow = true;
+            scene.add(roadMesh);
+
+            // 2. Arazi (Yemyeşil çimen ve doğal tepecikler — +Y normal ve DoubleSide güvencesi)
+            const tSegsZ = 240;
+            const tSegsX = 28;
+            const tPos = [];
+            const tUv = [];
+            const tIdx = [];
+            const halfTerrainW = 190;
+
+            for (let iz = 0; iz <= tSegsZ; iz++) {
+                const tz = iz / tSegsZ;
+                const s = sampleRoad(tz);
+                for (let ix = 0; ix <= tSegsX; ix++) {
+                    const u = ix / tSegsX;
+                    const lat = (u - 0.5) * 2 * halfTerrainW;
+                    const worldX = s.pos.x + s.right.x * lat;
+                    const worldZ = s.pos.z + s.right.z * lat;
+                    const distFromRoad = Math.abs(lat);
+
+                    let y = s.pos.y - 0.35;
+                    if (distFromRoad > halfW + 2.5) {
+                        const factor = clamp((distFromRoad - (halfW + 2.5)) / 38, 0, 1);
+                        const hill = Math.sin(worldX * 0.032) * Math.cos(worldZ * 0.025) * 14 + Math.sin(worldZ * 0.07) * 4;
+                        y = s.pos.y - 0.25 + hill * factor;
+                    }
+                    tPos.push(worldX, y, worldZ);
+                    tUv.push(u, tz);
+                }
+            }
+            const stride = tSegsX + 1;
+            for (let iz = 0; iz < tSegsZ; iz++) {
+                for (let ix = 0; ix < tSegsX; ix++) {
+                    const a = iz * stride + ix;
+                    const b = a + 1;
+                    const c = a + stride;
+                    const d = c + 1;
+                    tIdx.push(a, b, c, b, d, c);
+                }
+            }
+            const terrainGeo = new THREE.BufferGeometry();
+            terrainGeo.setAttribute('position', new THREE.Float32BufferAttribute(tPos, 3));
+            terrainGeo.setAttribute('uv', new THREE.Float32BufferAttribute(tUv, 2));
+            terrainGeo.setIndex(tIdx);
+            terrainGeo.computeVertexNormals();
+
+            const terrainMat = new THREE.MeshStandardMaterial({
+                map: createGrassTexture(),
+                roughness: 0.96,
+                metalness: 0.0,
+                side: THREE.DoubleSide
+            });
+            const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+            terrainMesh.receiveShadow = true;
+            scene.add(terrainMesh);
+
+            // 3. Organik Ağaçlar (Meşe & Akdeniz Servisi)
+            buildTrees();
+
+            // 3b. Kır Çiçekleri, Çalılar, İnekler/Buzağılar ve Seyirciler
+            buildFlowersAndBushes();
+            buildCowsAndCalves();
+            buildSpectators();
+
+            // 4. Start, KOM (Zirve), Finiş Kemerleri ve KM Tabelaları
+            createArchAtProgress(0.015, 'START • ETAP 1', '#0f172a', '#fbbf24', false);
+            createArchAtProgress(KOM_PROGRESS, 'ZİRVE • KOM', '#b91c1c', '#ffffff', false);
+            createArchAtProgress(0.992, 'FİNİŞ', '#0f172a', '#ffffff', true);
+
+            for (let km = 1; km <= 4; km++) {
+                createKmSignAtProgress(km / STAGE_KM, km + ' KM');
+            }
+
+            // 5. Hafif Rüzgar Esintisi Çizgileri
+            buildWindParticles();
+        }
+
+        // ===================== ORGANİK AĞAÇLAR, KEMERLER & RÜZGAR =====================
+        function buildTrees() {
+            trees = [];
+            const halfW = ROAD_WIDTH * 0.5;
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d2e, roughness: 0.92 });
+            const oakMats = [
+                new THREE.MeshStandardMaterial({ color: 0x2d6a2e, roughness: 0.85 }),
+                new THREE.MeshStandardMaterial({ color: 0x3a7d34, roughness: 0.85 }),
+                new THREE.MeshStandardMaterial({ color: 0x4c9138, roughness: 0.84 })
+            ];
+            const cypressMat = new THREE.MeshStandardMaterial({ color: 0x1f4e2d, roughness: 0.88 });
+            const blobGeo = new THREE.DodecahedronGeometry(1.0, 1);
+
+            for (let i = 0; i < 210; i++) {
+                const t = 0.01 + (i / 210) * 0.98 + (Math.random() - 0.5) * 0.004;
+                const s = sampleRoad(clamp(t, 0.01, 0.99));
+                const side = (i % 2 === 0 ? 1 : -1) * (Math.random() < 0.88 ? 1 : -1);
+                const dist = halfW + 4.0 + Math.random() * 44;
+                const pos = s.pos.clone().addScaledVector(s.right, side * dist);
+                pos.y = getTerrainY(s, pos.x, pos.z, dist);
+
+                const tree = new THREE.Group();
+                const isCypress = Math.random() < 0.30;
+                const scale = 0.85 + Math.random() * 0.75;
+
+                if (isCypress) {
+                    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.32, 2.2, 7), trunkMat);
+                    trunk.position.y = 1.1;
+                    trunk.castShadow = true;
+                    tree.add(trunk);
+
+                    const crown = new THREE.Group();
+                    crown.position.y = 1.8;
+                    const cone1 = new THREE.Mesh(new THREE.ConeGeometry(1.25, 6.2, 9), cypressMat);
+                    cone1.position.y = 3.1;
+                    cone1.castShadow = true;
+                    cone1.receiveShadow = true;
+                    crown.add(cone1);
+                    tree.add(crown);
+                    tree.userData.crown = crown;
+                } else {
+                    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.44, 3.0, 8), trunkMat);
+                    trunk.position.y = 1.5;
+                    trunk.castShadow = true;
+                    tree.add(trunk);
+
+                    const crown = new THREE.Group();
+                    crown.position.y = 2.8;
+                    const fMat = oakMats[i % oakMats.length];
+                    const offsets = [
+                        [0, 1.4, 0, 2.1],
+                        [-1.1, 0.8, 0.7, 1.45],
+                        [1.1, 0.9, -0.6, 1.5],
+                        [0.4, 0.7, 1.0, 1.35],
+                        [-0.5, 1.9, -0.5, 1.4]
+                    ];
+                    offsets.forEach(o => {
+                        const b = new THREE.Mesh(blobGeo, fMat);
+                        b.position.set(o[0], o[1], o[2]);
+                        b.scale.set(o[3], o[3] * 0.82, o[3]);
+                        b.castShadow = true;
+                        b.receiveShadow = true;
+                        crown.add(b);
+                    });
+                    tree.add(crown);
+                    tree.userData.crown = crown;
+                }
+
+                tree.userData.swayPhase = Math.random() * Math.PI * 2;
+                tree.position.copy(pos);
+                tree.scale.setScalar(scale);
+                scene.add(tree);
+                trees.push(tree);
+            }
+        }
+
+        function createArchAtProgress(t, text, bgColor, textColor, isCheckered) {
+            const s = sampleRoad(t);
+            const arch = new THREE.Group();
+            const halfW = ROAD_WIDTH * 0.5 + 0.7;
+
+            const pillarMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.4, roughness: 0.4 });
+            const pillarGeo = new THREE.CylinderGeometry(0.24, 0.28, 7.2, 10);
+
+            const pL = new THREE.Mesh(pillarGeo, pillarMat);
+            pL.position.set(-halfW, 3.6, 0);
+            pL.castShadow = true;
+            const pR = new THREE.Mesh(pillarGeo, pillarMat);
+            pR.position.set(halfW, 3.6, 0);
+            pR.castShadow = true;
+
+            const bannerTex = createBannerTexture(text, bgColor, textColor, isCheckered);
+            const bannerMat = new THREE.MeshStandardMaterial({ map: bannerTex, roughness: 0.5 });
+            const banner = new THREE.Mesh(new THREE.BoxGeometry(halfW * 2 + 0.8, 1.6, 0.35), bannerMat);
+            banner.position.set(0, 6.6, 0);
+            banner.castShadow = true;
+
+            arch.add(pL, pR, banner);
+            arch.position.copy(s.pos);
+            arch.lookAt(s.pos.clone().add(s.tan));
+            scene.add(arch);
+        }
+
+        function createKmSignAtProgress(t, label) {
+            const s = sampleRoad(t);
+            const sign = new THREE.Group();
+            const pole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.06, 0.06, 2.4, 8),
+                new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.5, roughness: 0.4 })
+            );
+            pole.position.y = 1.2;
+
+            const tex = createBannerTexture(label, '#f8fafc', '#0f172a', false);
+            const board = new THREE.Mesh(
+                new THREE.BoxGeometry(1.5, 0.65, 0.1),
+                new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 })
+            );
+            board.position.y = 2.3;
+            board.castShadow = true;
+
+            sign.add(pole, board);
+            const pos = s.pos.clone().addScaledVector(s.right, ROAD_WIDTH * 0.5 + 1.3);
+            sign.position.copy(pos);
+            sign.lookAt(pos.clone().add(s.tan));
+            scene.add(sign);
+        }
+
+        function buildWindParticles() {
+            windLines = [];
+            const geo = new THREE.BoxGeometry(0.025, 0.025, 2.2);
+            const mat = new THREE.MeshBasicMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.16,
+                depthWrite: false
+            });
+            for (let i = 0; i < 36; i++) {
+                const m = new THREE.Mesh(geo, mat);
+                m.userData = {
+                    ox: (Math.random() - 0.5) * 64,
+                    oy: 1.5 + Math.random() * 10,
+                    oz: (Math.random() - 0.5) * 64,
+                    spd: 0.75 + Math.random() * 0.55
+                };
+                scene.add(m);
+                windLines.push(m);
+            }
+        }
+
+        // ===================== 3D TAKIM ARABASI (TAVANINDA YEDEK BİSİKLETLER) =====================
+        function createTeamCar() {
+            const car = new THREE.Group();
+            const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.35, roughness: 0.35 });
+            const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.4, roughness: 0.3 });
+            const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.15 });
+            const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+            const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.3 });
+
+            // Alt gövde
+            const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.72, 4.3), redMat);
+            body.position.y = 0.66;
+            body.castShadow = true;
+            body.receiveShadow = true;
+            car.add(body);
+
+            // Altın yarış şeridi
+            const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.14, 4.32), goldMat);
+            stripe.position.y = 0.64;
+            car.add(stripe);
+
+            // Kabin & camlar
+            const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.62, 2.35), redMat);
+            cabin.position.set(0, 1.28, -0.25);
+            cabin.castShadow = true;
+            car.add(cabin);
+
+            const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.50, 2.42), glassMat);
+            windshield.position.set(0, 1.28, -0.25);
+            car.add(windshield);
+
+            // Farlar (+Z ön) ve stoplar (-Z arka)
+            const headMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+            const tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+            [-0.65, 0.65].forEach(x => {
+                const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.08), headMat);
+                hl.position.set(x, 0.74, 2.15);
+                const tl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.08), tailMat);
+                tl.position.set(x, 0.74, -2.15);
+                car.add(hl, tl);
+            });
+
+            // Tepe çakar lambası
+            const beaconMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+            const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 0.24), beaconMat);
+            beacon.position.set(0, 1.66, 0.55);
+            car.add(beacon);
+
+            // Tavan barları + 2 adet yedek bisiklet
+            const rackMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6 });
+            [-0.55, 0.55].forEach(rx => {
+                const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.7), rackMat);
+                rail.position.set(rx, 1.63, -0.45);
+                car.add(rail);
+
+                // Basit yedek bisiklet silüeti
+                const spare = new THREE.Group();
+                const wGeo = new THREE.TorusGeometry(0.28, 0.035, 8, 16);
+                const w1 = new THREE.Mesh(wGeo, wheelMat);
+                w1.rotation.y = Math.PI / 2;
+                w1.position.set(0, 0.30, 0.45);
+                const w2 = new THREE.Mesh(wGeo, wheelMat);
+                w2.rotation.y = Math.PI / 2;
+                w2.position.set(0, 0.30, -0.45);
+                const fr = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.85, 6), goldMat);
+                fr.rotation.x = Math.PI / 2;
+                fr.position.set(0, 0.48, 0);
+                spare.add(w1, w2, fr);
+                spare.position.set(rx, 1.66, -0.45);
+                car.add(spare);
+            });
+
+            // 4 Tekerlek
+            const wheels = [];
+            const wPos = [[-0.96, 0.36, 1.32], [0.96, 0.36, 1.32], [-0.96, 0.36, -1.32], [0.96, 0.36, -1.32]];
+            wPos.forEach(p => {
+                const wg = new THREE.Group();
+                const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.24, 16), wheelMat);
+                tire.rotation.z = Math.PI / 2;
+                tire.castShadow = true;
+                const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.26, 10), rimMat);
+                rim.rotation.z = Math.PI / 2;
+                wg.add(tire, rim);
+                wg.position.set(p[0], p[1], p[2]);
+                car.add(wg);
+                wheels.push(wg);
+            });
+
+            scene.add(car);
+            return {
+                mesh: car,
+                wheels,
+                beaconMat,
+                progress: 0.003,
+                speed: 10,
+                lateral: 2.2
+            };
+        }
+
+        // ===================== 2-KEMİKLİ IK & ORGANİK BİSİKLETÇİ SINIFI =====================
+        function createTaperedLimb(rTop, rBot, len, mat) {
+            const pts = [];
+            const segs = 8;
+            for (let i = 0; i <= segs; i++) {
+                const t = i / segs;
+                const bulge = Math.sin(t * Math.PI) * 0.16;
+                const r = lerp(rTop, rBot, t) * (1 + bulge);
+                pts.push(new THREE.Vector2(Math.max(0.012, r), -t * len));
+            }
+            const geo = new THREE.LatheGeometry(pts, 10);
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.castShadow = true;
+            return mesh;
+        }
+
+        function alignBone(group, start, end) {
+            const dir = new THREE.Vector3().subVectors(end, start);
+            const len = dir.length();
+            group.position.copy(start);
+            if (len > 0.0001) {
+                const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.normalize());
+                group.quaternion.copy(q);
+            }
+        }
+
+        function solveTwoBoneIK(rootPos, targetPos, len1, len2, bendDir) {
+            const toTarget = new THREE.Vector3().subVectors(targetPos, rootPos);
+            const maxDist = (len1 + len2) * 0.992;
+            const minDist = Math.abs(len1 - len2) + 0.02;
+            const dist = clamp(toTarget.length(), minDist, maxDist);
+            const dir = toTarget.clone().normalize();
+
+            const cosA = clamp((len1 * len1 + dist * dist - len2 * len2) / (2 * len1 * dist), -1, 1);
+            const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+
+            // bendDir'i dir'e dik hale getir
+            const bendOrtho = bendDir.clone().addScaledVector(dir, -bendDir.dot(dir));
+            if (bendOrtho.lengthSq() < 0.0001) bendOrtho.set(0, 0, 1);
+            bendOrtho.normalize();
+
+            const mid = rootPos.clone()
+                .addScaledVector(dir, len1 * cosA)
+                .addScaledVector(bendOrtho, len1 * sinA);
+
+            const clampedEnd = rootPos.clone().addScaledVector(dir, dist);
+            return { mid, end: clampedEnd };
+        }
+
+        class Cyclist {
+            constructor(team, rDef, index) {
+                this.id = team.id + '_' + rDef.num;
+                this.index = index;
+                this.team = team;
+                this.name = rDef.name;
+                this.num = rDef.num;
+                this.role = rDef.role;
+                this.stats = rDef.stats;
+
+                // Yarış & Enerji durumu
+                this.progress = 0.02;
+                this.lateral = 0;
+                this.targetLateral = 0;
+                this.speed = 11.5;
+                this.speedKmh = 41;
+                this.rank = index + 1;
+
+                this.order = 'conserve';
+                this.trainSlot = 0;
+                this.protectTarget = null;
+                this.bidonPhase = 'none';
+                this.bidonTarget = null;
+                this.plannedAttackKm = null;
+
+                this.greenStamina = 100;
+                this.yellowEffort = 100;
+                this.redExplosive = 100;
+                this.bottles = 2;
+                this.bottleDrinkTimer = 0;
+                this.windExposed = false;
+                this.currentGrade = 0;
+                this.currentCurvature = 0;
+                this.finished = false;
+                this.finishTime = 0;
+
+                // Animasyon değişkenleri
+                this.crankAngle = Math.random() * Math.PI * 2;
+                this.standBlend = 0;
+                this.headTurn = 0;
+
+                this.root = new THREE.Group();
+                this.root.userData.cyclist = this;
+                this.buildModel();
+                scene.add(this.root);
+            }
+
+            buildModel() {
+                // Seçim halkası
+                const ringGeo = new THREE.RingGeometry(0.62, 0.80, 28);
+                const ringMat = new THREE.MeshBasicMaterial({
+                    color: 0xfbbf24,
+                    side: THREE.DoubleSide,
+                    transparent: true,
+                    opacity: 0.88
+                });
+                this.selectRing = new THREE.Mesh(ringGeo, ringMat);
+                this.selectRing.rotation.x = -Math.PI / 2;
+                this.selectRing.position.y = 0.05;
+                this.selectRing.visible = false;
+                this.root.add(this.selectRing);
+
+                // Bisiklet + Sürücü yatırma grubu (atak/viraj salınımı için)
+                this.tiltGroup = new THREE.Group();
+                this.root.add(this.tiltGroup);
+
+                // --- BİSİKLET MODELİ (+Z ileri) ---
+                const frameMat = new THREE.MeshStandardMaterial({ color: this.team.primary, metalness: 0.55, roughness: 0.3 });
+                const darkMat  = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+                const tireMat  = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
+                const rimMat   = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.3 });
+
+                const makeWheel = (zPos) => {
+                    const wg = new THREE.Group();
+                    wg.position.set(0, 0.34, zPos);
+                    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.032, 8, 22), tireMat);
+                    tire.rotation.y = Math.PI / 2;
+                    tire.castShadow = true;
+                    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.015, 6, 20), rimMat);
+                    rim.rotation.y = Math.PI / 2;
+                    // Jant telleri
+                    for (let k = 0; k < 4; k++) {
+                        const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.58, 4), rimMat);
+                        spoke.rotation.x = (k * Math.PI) / 4;
+                        wg.add(spoke);
+                    }
+                    wg.add(tire, rim);
+                    return wg;
+                };
+
+                this.frontWheel = makeWheel(0.52);
+                this.rearWheel = makeWheel(-0.52);
+                this.tiltGroup.add(this.frontWheel, this.rearWheel);
+
+                // Kadro boruları
+                const addTube = (p1, p2, r, mat) => {
+                    const v1 = new THREE.Vector3(...p1);
+                    const v2 = new THREE.Vector3(...p2);
+                    const dir = new THREE.Vector3().subVectors(v2, v1);
+                    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, dir.length(), 7), mat);
+                    mesh.position.copy(v1).addScaledVector(dir, 0.5);
+                    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+                    mesh.castShadow = true;
+                    this.tiltGroup.add(mesh);
+                };
+
+                addTube([0, 0.34, -0.02], [0, 0.78, -0.20], 0.022, frameMat); // Seat tube
+                addTube([0, 0.34, -0.02], [0, 0.76,  0.34], 0.024, frameMat); // Down tube
+                addTube([0, 0.78, -0.20], [0, 0.80,  0.34], 0.020, frameMat); // Top tube
+                addTube([0, 0.34, -0.52], [0, 0.34, -0.02], 0.015, frameMat); // Chain stay
+                addTube([0, 0.34, -0.52], [0, 0.76, -0.19], 0.014, frameMat); // Seat stay
+                addTube([0, 0.34,  0.52], [0, 0.82,  0.34], 0.018, darkMat);  // Front fork
+                addTube([0, 0.78, -0.20], [0, 0.92, -0.24], 0.016, darkMat);  // Seat post
+
+                // Sele
+                const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.24), darkMat);
+                saddle.position.set(0, 0.94, -0.23);
+                this.tiltGroup.add(saddle);
+
+                // Gidon (drop bar)
+                const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.42, 8), darkMat);
+                handlebar.rotation.z = Math.PI / 2;
+                handlebar.position.set(0, 0.88, 0.42);
+                this.tiltGroup.add(handlebar);
+
+                // Aynakol & Krank
+                this.crankGroup = new THREE.Group();
+                this.crankGroup.position.set(0, 0.34, -0.02);
+                const chainring = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.02, 12), rimMat);
+                chainring.rotation.z = Math.PI / 2;
+                this.crankGroup.add(chainring);
+                this.tiltGroup.add(this.crankGroup);
+
+                // --- ORGANİK İNSAN SÜRÜCÜ ---
+                const jerseyMat = new THREE.MeshStandardMaterial({
+                    map: createJerseyTexture(this.team.primary, this.team.secondary, this.num),
+                    roughness: 0.65
+                });
+                const shortMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.75 });
+                const skinMat  = new THREE.MeshStandardMaterial({ color: 0xe6b89c, roughness: 0.72 });
+                const shoeMat  = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+                const helmetMat = new THREE.MeshStandardMaterial({ color: this.team.secondary, roughness: 0.35, metalness: 0.2 });
+
+                // Pelvis & Gövde
+                this.pelvisGroup = new THREE.Group();
+                this.tiltGroup.add(this.pelvisGroup);
+
+                const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), shortMat);
+                pelvis.scale.set(1.1, 0.78, 0.95);
+                this.pelvisGroup.add(pelvis);
+
+                this.torsoGroup = new THREE.Group();
+                this.torsoGroup.position.set(0, 0.05, 0.02);
+                this.pelvisGroup.add(this.torsoGroup);
+
+                // Atletik sırt / göğüs (Lathe benzeri organik küre + silindir)
+                const torsoMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.13, 0.48, 12), jerseyMat);
+                torsoMesh.position.set(0, 0.25, 0);
+                torsoMesh.scale.set(1.18, 1.0, 0.75);
+                torsoMesh.castShadow = true;
+                this.torsoGroup.add(torsoMesh);
+
+                const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), jerseyMat);
+                shoulders.position.set(0, 0.46, 0);
+                shoulders.scale.set(1.28, 0.65, 0.78);
+                this.torsoGroup.add(shoulders);
+
+                // Boyun, kafa & aero kask
+                this.headGroup = new THREE.Group();
+                this.headGroup.position.set(0, 0.54, 0.05);
+                this.torsoGroup.add(this.headGroup);
+
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), skinMat);
+                head.position.set(0, 0.08, 0.03);
+                head.castShadow = true;
+                this.headGroup.add(head);
+
+                const helmet = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.128, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.6),
+                    helmetMat
+                );
+                helmet.position.set(0, 0.10, 0.02);
+                helmet.scale.set(1.0, 0.95, 1.28);
+                helmet.castShadow = true;
+                this.headGroup.add(helmet);
+
+                // Gözlük
+                const glasses = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.05, 0.06), darkMat);
+                glasses.position.set(0, 0.08, 0.12);
+                this.headGroup.add(glasses);
+
+                // Bacaklar (2-kemikli IK: uyluk + baldır + ayakkabı)
+                this.thighLen = 0.42;
+                this.shinLen = 0.42;
+                this.upperArmLen = 0.28;
+                this.foreArmLen = 0.27;
+
+                this.thighL = new THREE.Group(); this.thighL.add(createTaperedLimb(0.085, 0.058, this.thighLen, shortMat));
+                this.shinL  = new THREE.Group(); this.shinL.add(createTaperedLimb(0.054, 0.036, this.shinLen, skinMat));
+                const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.055, 0.16), shoeMat);
+                shoeL.position.set(0, -this.shinLen, 0.04);
+                this.shinL.add(shoeL);
+
+                this.thighR = new THREE.Group(); this.thighR.add(createTaperedLimb(0.085, 0.058, this.thighLen, shortMat));
+                this.shinR  = new THREE.Group(); this.shinR.add(createTaperedLimb(0.054, 0.036, this.shinLen, skinMat));
+                const shoeR = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.055, 0.16), shoeMat);
+                shoeR.position.set(0, -this.shinLen, 0.04);
+                this.shinR.add(shoeR);
+
+                this.tiltGroup.add(this.thighL, this.shinL, this.thighR, this.shinR);
+
+                // Kollar (2-kemikli IK: üst kol + ön kol)
+                this.uArmL = new THREE.Group(); this.uArmL.add(createTaperedLimb(0.052, 0.040, this.upperArmLen, jerseyMat));
+                this.fArmL = new THREE.Group(); this.fArmL.add(createTaperedLimb(0.038, 0.028, this.foreArmLen, skinMat));
+                this.uArmR = new THREE.Group(); this.uArmR.add(createTaperedLimb(0.052, 0.040, this.upperArmLen, jerseyMat));
+                this.fArmR = new THREE.Group(); this.fArmR.add(createTaperedLimb(0.038, 0.028, this.foreArmLen, skinMat));
+                this.tiltGroup.add(this.uArmL, this.fArmL, this.uArmR, this.fArmR);
+            }
+
+            updatePose(sdt) {
+                this.selectRing.visible = (selectedCyclist === this && !followTeamCar);
+
+                // Tekerlek ve pedal dönüşü
+                const wheelSpin = (this.speed / 0.34) * sdt;
+                this.frontWheel.rotation.x += wheelSpin;
+                this.rearWheel.rotation.x += wheelSpin;
+
+                const cadence = clamp(5.2 + this.speed * 0.42, 4.5, 13.5);
+                this.crankAngle += cadence * sdt;
+                this.crankGroup.rotation.x = this.crankAngle;
+
+                // Ayağa kalkma (Atak yaparken veya dik yokuşta)
+                const wantsStand = (this.order === 'attack') || (this.currentGrade > 0.055 && this.speed > 5.0);
+                this.standBlend = lerp(this.standBlend, wantsStand ? 1.0 : 0.0, clamp(sdt * 5.0, 0, 1));
+
+                // Ayakta iken bisikleti sağa-sola ritmik yatır
+                const rockAngle = Math.sin(this.crankAngle) * 0.14 * this.standBlend;
+                const latLean = clamp((this.lateral - this.targetLateral) * 0.08, -0.18, 0.18);
+                this.tiltGroup.rotation.z = lerp(this.tiltGroup.rotation.z, rockAngle + latLean, clamp(sdt * 8, 0, 1));
+
+                // Pelvis & Gövde pozisyonu
+                const pelvisY = lerp(0.99, 1.13, this.standBlend) + Math.abs(Math.sin(this.crankAngle)) * 0.025 * this.standBlend;
+                const pelvisZ = lerp(-0.22, -0.04, this.standBlend);
+                this.pelvisGroup.position.set(0, pelvisY, pelvisZ);
+
+                // +X rotasyonu gövdeyi öne (+Z) yatırır
+                const torsoPitch = lerp(0.72, 0.56, this.standBlend);
+                this.torsoGroup.rotation.x = torsoPitch;
+                this.headGroup.rotation.x = -torsoPitch * 0.72;
+                this.headGroup.rotation.y = this.headTurn;
+
+                // 180° zıt fazlı pedallar (krank lokal koordinatından tiltGroup koordinatına)
+                const crankR = 0.165;
+                const cY = 0.34, cZ = -0.02;
+                const pL = new THREE.Vector3( 0.11, cY - Math.cos(this.crankAngle) * crankR, cZ + Math.sin(this.crankAngle) * crankR);
+                const pR = new THREE.Vector3(-0.11, cY + Math.cos(this.crankAngle) * crankR, cZ - Math.sin(this.crankAngle) * crankR);
+
+                const hipL = new THREE.Vector3( 0.10, pelvisY - 0.04, pelvisZ + 0.02);
+                const hipR = new THREE.Vector3(-0.10, pelvisY - 0.04, pelvisZ + 0.02);
+                const kneeBend = new THREE.Vector3(0, 0.15, 1);
+
+                const ikL = solveTwoBoneIK(hipL, pL, this.thighLen, this.shinLen, kneeBend);
+                alignBone(this.thighL, hipL, ikL.mid);
+                alignBone(this.shinL, ikL.mid, ikL.end);
+
+                const ikR = solveTwoBoneIK(hipR, pR, this.thighLen, this.shinLen, kneeBend);
+                alignBone(this.thighR, hipR, ikR.mid);
+                alignBone(this.shinR, ikR.mid, ikR.end);
+
+                // Omuz pozisyonları (tiltGroup uzayında hesapla)
+                const shY = pelvisY + 0.05 + Math.cos(torsoPitch) * 0.45;
+                const shZ = pelvisZ + 0.02 + Math.sin(torsoPitch) * 0.45;
+                const shL = new THREE.Vector3( 0.19, shY, shZ);
+                const shR = new THREE.Vector3(-0.19, shY, shZ);
+
+                const gripL = new THREE.Vector3( 0.19, 0.89, 0.42);
+                const gripR = new THREE.Vector3(-0.19, 0.89, 0.42);
+                const elbowBend = new THREE.Vector3(0, -1, -0.35);
+
+                const armL = solveTwoBoneIK(shL, gripL, this.upperArmLen, this.foreArmLen, elbowBend);
+                alignBone(this.uArmL, shL, armL.mid);
+                alignBone(this.fArmL, armL.mid, armL.end);
+
+                const armR = solveTwoBoneIK(shR, gripR, this.upperArmLen, this.foreArmLen, elbowBend);
+                alignBone(this.uArmR, shR, armR.mid);
+                alignBone(this.fArmR, armR.mid, armR.end);
+            }
+        }
+
+        // ===================== PROSEDÜREL SES (WEB AUDIO - MÖÖ & ALKIŞ) =====================
+        function ensureAudio() {
+            if (!soundEnabled) return null;
+            try {
+                if (!audioCtx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) audioCtx = new AC();
+                }
+                if (audioCtx && audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                return audioCtx;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function playMooSound(isCalf) {
+            const ctx = ensureAudio();
+            if (!ctx || ctx.state !== 'running') return;
+            const now = ctx.currentTime;
+            const dur = isCalf ? 0.85 : 1.35;
+            const baseFreq = isCalf ? (220 + Math.random() * 30) : (115 + Math.random() * 20);
+
+            // Ana vokal osilatör (sawtooth) + gövde tınısı (triangle)
+            const osc1 = ctx.createOscillator();
+            const osc2 = ctx.createOscillator();
+            osc1.type = 'sawtooth';
+            osc2.type = 'triangle';
+
+            osc1.frequency.setValueAtTime(baseFreq * 0.88, now);
+            osc1.frequency.linearRampToValueAtTime(baseFreq * 1.12, now + dur * 0.25);
+            osc1.frequency.exponentialRampToValueAtTime(baseFreq * 0.78, now + dur);
+
+            osc2.frequency.setValueAtTime(baseFreq * 1.76, now);
+            osc2.frequency.linearRampToValueAtTime(baseFreq * 2.15, now + dur * 0.25);
+            osc2.frequency.exponentialRampToValueAtTime(baseFreq * 1.52, now + dur);
+
+            // Formant filtresi ("M-ööö" ağız açılımı)
+            const filter = ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.Q.value = 3.2;
+            filter.frequency.setValueAtTime(isCalf ? 420 : 260, now);
+            filter.frequency.linearRampToValueAtTime(isCalf ? 980 : 620, now + dur * 0.32);
+            filter.frequency.exponentialRampToValueAtTime(isCalf ? 380 : 240, now + dur);
+
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.linearRampToValueAtTime(isCalf ? 0.08 : 0.12, now + 0.12);
+            gain.gain.setValueAtTime(isCalf ? 0.07 : 0.10, now + dur * 0.65);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+            osc1.connect(filter);
+            osc2.connect(filter);
+            filter.connect(gain);
+            gain.connect(ctx.destination);
+
+            osc1.start(now);
+            osc2.start(now);
+            osc1.stop(now + dur + 0.05);
+            osc2.stop(now + dur + 0.05);
+        }
+
+        // ===================== KIR ÇİÇEKLERİ VE ÇALILAR =====================
+        function buildFlowersAndBushes() {
+            const halfW = ROAD_WIDTH * 0.5;
+            const bushMat1 = new THREE.MeshStandardMaterial({ color: 0x2f6b2c, roughness: 0.9 });
+            const bushMat2 = new THREE.MeshStandardMaterial({ color: 0x458035, roughness: 0.88 });
+            const stemMat  = new THREE.MeshStandardMaterial({ color: 0x3b7a2c, roughness: 0.9 });
+
+            const flowerPalette = [0xffffff, 0xfef08a, 0xef4444, 0xc084fc, 0xfb923c];
+            const flowerMats = flowerPalette.map(col => new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 }));
+
+            // Çalı ve eğrelti otu kümeleri
+            const bushGeo = new THREE.DodecahedronGeometry(0.65, 1);
+            for (let i = 0; i < 165; i++) {
+                const t = 0.015 + Math.random() * 0.97;
+                const s = sampleRoad(t);
+                const side = Math.random() < 0.5 ? -1 : 1;
+                const dist = halfW + 1.8 + Math.random() * 22;
+                const pos = s.pos.clone().addScaledVector(s.right, side * dist);
+                pos.y = getTerrainY(s, pos.x, pos.z, dist);
+
+                const bush = new THREE.Group();
+                const blobs = 2 + Math.floor(Math.random() * 3);
+                for (let b = 0; b < blobs; b++) {
+                    const m = new THREE.Mesh(bushGeo, b % 2 === 0 ? bushMat1 : bushMat2);
+                    const sc = 0.55 + Math.random() * 0.7;
+                    m.scale.set(sc * 1.25, sc * 0.75, sc * 1.15);
+                    m.position.set((Math.random() - 0.5) * 0.9, sc * 0.32, (Math.random() - 0.5) * 0.9);
+                    m.castShadow = true;
+                    m.receiveShadow = true;
+                    bush.add(m);
+                }
+                bush.position.copy(pos);
+                scene.add(bush);
+            }
+
+            // Kır çiçeği öbekleri (papatya, gelincik, lavanta, sarı çiçekler)
+            const petalGeo = new THREE.SphereGeometry(0.11, 6, 5);
+            const stalkGeo = new THREE.CylinderGeometry(0.018, 0.024, 0.35, 5);
+            for (let i = 0; i < 240; i++) {
+                const t = 0.01 + Math.random() * 0.98;
+                const s = sampleRoad(t);
+                const side = Math.random() < 0.5 ? -1 : 1;
+                const dist = halfW + 1.0 + Math.random() * 14;
+                const pos = s.pos.clone().addScaledVector(s.right, side * dist);
+                pos.y = getTerrainY(s, pos.x, pos.z, dist);
+
+                const patch = new THREE.Group();
+                const fMat = flowerMats[Math.floor(Math.random() * flowerMats.length)];
+                const count = 4 + Math.floor(Math.random() * 4);
+                for (let f = 0; f < count; f++) {
+                    const fx = (Math.random() - 0.5) * 1.1;
+                    const fz = (Math.random() - 0.5) * 1.1;
+                    const fh = 0.25 + Math.random() * 0.25;
+                    const stalk = new THREE.Mesh(stalkGeo, stemMat);
+                    stalk.position.set(fx, fh * 0.5, fz);
+                    stalk.scale.y = fh / 0.35;
+                    const head = new THREE.Mesh(petalGeo, fMat);
+                    head.position.set(fx, fh + 0.04, fz);
+                    head.scale.set(1.1, 0.55, 1.1);
+                    patch.add(stalk, head);
+                }
+                patch.position.copy(pos);
+                scene.add(patch);
+            }
+        }
+
+        // ===================== 3D İNEKLER, BUZAĞILAR VE "MÖÖ!" TEPKİSİ =====================
+        function createMooBubbleSprite(text) {
+            const c = document.createElement('canvas');
+            c.width = 256; c.height = 110;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.roundRect(14, 12, 228, 74, 24);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '900 38px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 128, 50);
+
+            const tex = new THREE.CanvasTexture(c);
+            const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+            const sp = new THREE.Sprite(mat);
+            sp.scale.set(2.3, 1.0, 1);
+            sp.visible = false;
+            return sp;
+        }
+
+        function createOrganicCow(isCalf, isBrown) {
+            const g = new THREE.Group();
+            const baseCol = isBrown ? 0x8b5a2b : 0xf8fafc;
+            const spotCol = isBrown ? 0xfef3c7 : 0x1e293b;
+            const bodyMat = new THREE.MeshStandardMaterial({ color: baseCol, roughness: 0.85 });
+            const spotMat = new THREE.MeshStandardMaterial({ color: spotCol, roughness: 0.85 });
+            const snoutMat = new THREE.MeshStandardMaterial({ color: 0xf4b6c2, roughness: 0.78 });
+            const hoofMat  = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.8 });
+            const hornMat  = new THREE.MeshStandardMaterial({ color: 0xe5d3b3, roughness: 0.6 });
+            const bellMat  = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.7, roughness: 0.3 });
+
+            // Yuvarlak gövde
+            const torso = new THREE.Mesh(new THREE.SphereGeometry(0.62, 14, 12), bodyMat);
+            torso.scale.set(0.82, 0.88, 1.55);
+            torso.position.set(0, 1.02, 0);
+            torso.castShadow = true;
+            torso.receiveShadow = true;
+            g.add(torso);
+
+            // Benekler
+            const spots = [
+                [-0.34, 1.15, 0.25, 0.26],
+                [ 0.34, 1.05, -0.28, 0.30],
+                [ 0.05, 1.38, -0.15, 0.24],
+                [-0.28, 0.92, -0.45, 0.22]
+            ];
+            spots.forEach(sp => {
+                const sm = new THREE.Mesh(new THREE.SphereGeometry(sp[3], 10, 8), spotMat);
+                sm.scale.set(0.75, 0.85, 1.2);
+                sm.position.set(sp[0], sp[1], sp[2]);
+                g.add(sm);
+            });
+
+            // 4 Bacak ve toynak
+            const legPositions = [[-0.26, 0.42, 0.56], [0.26, 0.42, 0.56], [-0.26, 0.42, -0.56], [0.26, 0.42, -0.56]];
+            legPositions.forEach(lp => {
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.068, 0.84, 8), bodyMat);
+                leg.position.set(lp[0], lp[1], lp[2]);
+                leg.castShadow = true;
+                const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.08, 0.12, 8), hoofMat);
+                hoof.position.set(lp[0], 0.06, lp[2]);
+                g.add(leg, hoof);
+            });
+
+            // Kuyruk
+            const tailPivot = new THREE.Group();
+            tailPivot.position.set(0, 1.12, -0.92);
+            const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.62, 6), bodyMat);
+            tail.position.set(0, -0.3, -0.05);
+            tail.rotation.x = 0.18;
+            const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), spotMat);
+            tuft.position.set(0, -0.62, -0.1);
+            tailPivot.add(tail, tuft);
+            g.add(tailPivot);
+
+            // Boyun & Kafa grubu (otlamak veya möö demek için hareket eder)
+            const headPivot = new THREE.Group();
+            headPivot.position.set(0, 1.15, 0.82);
+
+            const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.46, 10), bodyMat);
+            neck.position.set(0, 0.08, 0.18);
+            neck.rotation.x = Math.PI * 0.34;
+            headPivot.add(neck);
+
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), bodyMat);
+            head.scale.set(0.92, 0.95, 1.25);
+            head.position.set(0, 0.18, 0.46);
+            head.castShadow = true;
+            headPivot.add(head);
+
+            const snout = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8), snoutMat);
+            snout.scale.set(1.05, 0.78, 0.85);
+            snout.position.set(0, 0.12, 0.68);
+            headPivot.add(snout);
+
+            // Kulaklar & boynuzlar
+            [-1, 1].forEach(side => {
+                const ear = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), spotMat);
+                ear.scale.set(1.4, 0.45, 0.7);
+                ear.position.set(side * 0.26, 0.26, 0.40);
+                ear.rotation.z = side * -0.25;
+                headPivot.add(ear);
+
+                if (!isCalf) {
+                    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.20, 6), hornMat);
+                    horn.position.set(side * 0.16, 0.40, 0.38);
+                    horn.rotation.z = side * -0.45;
+                    headPivot.add(horn);
+                }
+            });
+
+            // Boyun çıngırağı (büyük ineklerde)
+            if (!isCalf) {
+                const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.13, 8), bellMat);
+                bell.position.set(0, -0.12, 0.22);
+                headPivot.add(bell);
+            }
+
+            g.add(headPivot);
+
+            // "Möö!" konuşma balonu
+            const bubble = createMooBubbleSprite(isCalf ? 'Möö! 🐮' : 'MÖÖÖ! 🐄');
+            bubble.position.set(0, 2.35, 0.7);
+            g.add(bubble);
+
+            const scale = isCalf ? 0.56 : (0.95 + Math.random() * 0.15);
+            g.scale.setScalar(scale);
+
+            return {
+                mesh: g,
+                headPivot,
+                tailPivot,
+                bubble,
+                isCalf,
+                progress: 0,
+                mooTimer: 0,
+                cooldown: 0,
+                grazePhase: Math.random() * Math.PI * 2
+            };
+        }
+
+        function buildCowsAndCalves() {
+            cows = [];
+            const halfW = ROAD_WIDTH * 0.5;
+            // Belirli mera bölgeleri (her yere değil, doğal sürüler halinde)
+            const pastures = [
+                { t: 0.14, side: -1, count: 4 },
+                { t: 0.33, side:  1, count: 5 },
+                { t: 0.68, side: -1, count: 4 },
+                { t: 0.87, side:  1, count: 3 }
+            ];
+
+            pastures.forEach(p => {
+                for (let i = 0; i < p.count; i++) {
+                    const isCalf = (i === p.count - 1); // Her sürüde en az 1 sevimli buzağı
+                    const isBrown = Math.random() < 0.35;
+                    const cow = createOrganicCow(isCalf, isBrown);
+
+                    const t = clamp(p.t + (Math.random() - 0.5) * 0.025, 0.04, 0.94);
+                    const s = sampleRoad(t);
+                    const dist = halfW + 4.8 + Math.random() * 9.5;
+                    const pos = s.pos.clone().addScaledVector(s.right, p.side * dist);
+                    pos.y = getTerrainY(s, pos.x, pos.z, dist);
+
+                    cow.mesh.position.copy(pos);
+                    // İnekler genelde yola doğru veya çapraz baksın
+                    const toRoad = Math.atan2(-s.right.x * p.side, -s.right.z * p.side);
+                    cow.mesh.rotation.y = toRoad + (Math.random() - 0.5) * 1.1;
+                    cow.progress = t;
+
+                    scene.add(cow.mesh);
+                    cows.push(cow);
+                }
+            });
+        }
+
+        // ===================== 3D SEYİRCİLER (ALKIŞLAYAN, ZIPLADAN & KOŞAN) =====================
+        function createSpectator(isRunner) {
+            const g = new THREE.Group();
+            const shirtColors = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0xec4899, 0x8b5cf6, 0xf8fafc, 0x06b6d4];
+            const pantsColors = [0x1e293b, 0x334155, 0x1e3a8a, 0x475569];
+            const skinTones   = [0xf1c27d, 0xe0ac69, 0xc68642, 0xffdbac];
+
+            const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColors[Math.floor(Math.random() * shirtColors.length)], roughness: 0.75 });
+            const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColors[Math.floor(Math.random() * pantsColors.length)], roughness: 0.85 });
+            const skinMat  = new THREE.MeshStandardMaterial({ color: skinTones[Math.floor(Math.random() * skinTones.length)], roughness: 0.72 });
+
+            const bodyGroup = new THREE.Group();
+            g.add(bodyGroup);
+
+            // Bacaklar
+            const legGeo = new THREE.CylinderGeometry(0.075, 0.06, 0.78, 8);
+            const legL = new THREE.Group();
+            legL.position.set(-0.11, 0.78, 0);
+            const legLMesh = new THREE.Mesh(legGeo, pantsMat);
+            legLMesh.position.y = -0.39;
+            legLMesh.castShadow = true;
+            legL.add(legLMesh);
+
+            const legR = new THREE.Group();
+            legR.position.set(0.11, 0.78, 0);
+            const legRMesh = new THREE.Mesh(legGeo, pantsMat);
+            legRMesh.position.y = -0.39;
+            legRMesh.castShadow = true;
+            legR.add(legRMesh);
+            bodyGroup.add(legL, legR);
+
+            // Organik gövde
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.62, 10), shirtMat);
+            torso.position.y = 1.08;
+            torso.scale.set(1.05, 1.0, 0.72);
+            torso.castShadow = true;
+            bodyGroup.add(torso);
+
+            // Kafa & şapka
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 8), skinMat);
+            head.position.y = 1.54;
+            head.castShadow = true;
+            bodyGroup.add(head);
+
+            if (Math.random() < 0.45) {
+                const cap = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.145, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55),
+                    new THREE.MeshStandardMaterial({ color: shirtColors[Math.floor(Math.random() * shirtColors.length)], roughness: 0.6 })
+                );
+                cap.position.y = 1.57;
+                bodyGroup.add(cap);
+            }
+
+            // Kollar (alkışlama veya koşma animasyonu için pivotlu)
+            const armGeo = new THREE.CylinderGeometry(0.052, 0.044, 0.52, 8);
+            const armL = new THREE.Group();
+            armL.position.set(-0.24, 1.32, 0);
+            const armLMesh = new THREE.Mesh(armGeo, shirtMat);
+            armLMesh.position.y = -0.24;
+            armL.add(armLMesh);
+
+            const armR = new THREE.Group();
+            armR.position.set(0.24, 1.32, 0);
+            const armRMesh = new THREE.Mesh(armGeo, shirtMat);
+            armRMesh.position.y = -0.24;
+            armR.add(armRMesh);
+            bodyGroup.add(armL, armR);
+
+            // Bazı seyircilerde küçük takım bayrağı
+            if (!isRunner && Math.random() < 0.25) {
+                const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.85, 6), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+                pole.position.set(0, -0.5, 0.08);
+                pole.rotation.x = Math.PI * 0.5;
+                const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.26), new THREE.MeshBasicMaterial({ color: Math.random() < 0.5 ? 0xef4444 : 0xfbbf24, side: THREE.DoubleSide }));
+                flag.position.set(0.21, -0.5, 0.36);
+                armR.add(pole, flag);
+            }
+
+            return {
+                mesh: g,
+                bodyGroup,
+                armL, armR, legL, legR,
+                isRunner,
+                type: isRunner ? 'runner' : (Math.random() < 0.5 ? 'jump' : 'clap'),
+                phase: Math.random() * Math.PI * 2,
+                progress: 0,
+                side: 1,
+                latOffset: 0,
+                runState: 'idle', // idle, running, done
+                runTimer: 0
+            };
+        }
+
+        function buildSpectators() {
+            spectators = [];
+            const halfW = ROAD_WIDTH * 0.5;
+            // Seyirci kümeleri (her yerde değil: Start, virajlar, KOM zirvesi, son tırmanış ve Finiş)
+            const zones = [
+                { t: 0.035, span: 0.025, count: 14, runners: 1 },
+                { t: 0.25,  span: 0.020, count: 10, runners: 1 },
+                { t: 0.49,  span: 0.055, count: 24, runners: 4 }, // KOM tırmanışı (Tour de France atmosferi!)
+                { t: 0.545, span: 0.020, count: 16, runners: 2 }, // Zirve
+                { t: 0.81,  span: 0.025, count: 12, runners: 2 }, // 2. tepe
+                { t: 0.975, span: 0.030, count: 26, runners: 1 }  // Finiş koridoru
+            ];
+
+            zones.forEach(z => {
+                for (let i = 0; i < z.count; i++) {
+                    const isRunner = i < z.runners;
+                    const sp = createSpectator(isRunner);
+                    const t = clamp(z.t + (Math.random() - 0.5) * z.span, 0.015, 0.99);
+                    const side = (i % 2 === 0) ? -1 : 1;
+                    const dist = halfW + (isRunner ? 0.65 : (1.1 + Math.random() * 2.2));
+                    const s = sampleRoad(t);
+                    const pos = s.pos.clone().addScaledVector(s.right, side * dist);
+                    pos.y = getTerrainY(s, pos.x, pos.z, dist);
+
+                    sp.mesh.position.copy(pos);
+                    const lookYaw = Math.atan2(-s.right.x * side, -s.right.z * side);
+                    sp.mesh.rotation.y = lookYaw + (Math.random() - 0.5) * 0.4;
+                    sp.progress = t;
+                    sp.side = side;
+                    sp.latOffset = side * dist;
+
+                    scene.add(sp.mesh);
+                    spectators.push(sp);
+                }
+            });
+        }
+
+        function updateLivingWorld(sdt) {
+            const tNow = performance.now() * 0.001;
+            const refRider = selectedCyclist || cyclists[0];
+            const leaderProg = cyclists.reduce((m, c) => Math.max(m, c.progress), 0);
+
+            // 1. İnekler & Buzağılar (Otlama, kuyruk sallama, bisiklet geçince "Möö!")
+            for (let i = 0; i < cows.length; i++) {
+                const cow = cows[i];
+                if (cow.cooldown > 0) cow.cooldown -= sdt;
+                if (cow.mooTimer > 0) cow.mooTimer -= sdt;
+
+                // Yakından geçen bir bisikletçi var mı?
+                let nearSelected = refRider && Math.abs((refRider.progress - cow.progress) * WORLD_LENGTH) < 26;
+                let nearAny = nearSelected || Math.abs((leaderProg - cow.progress) * WORLD_LENGTH) < 18;
+
+                if (nearAny && cow.cooldown <= 0 && Math.random() < 0.08) {
+                    cow.mooTimer = 1.8;
+                    cow.cooldown = 16 + Math.random() * 10;
+                    // Sadece seçili bisikletçi yakınsa sesi çal ki ses karmaşası olmasın
+                    if (nearSelected) {
+                        playMooSound(cow.isCalf);
+                    }
+                }
+
+                // Kafa hareketi: Möö derken kafasını yukarı kaldırır, yoksa çimen otlar
+                if (cow.mooTimer > 0) {
+                    cow.headPivot.rotation.x = lerp(cow.headPivot.rotation.x, -0.35, clamp(sdt * 6, 0, 1));
+                    cow.bubble.visible = true;
+                } else {
+                    const graze = 0.52 + Math.sin(tNow * 1.6 + cow.grazePhase) * 0.14;
+                    cow.headPivot.rotation.x = lerp(cow.headPivot.rotation.x, graze, clamp(sdt * 3, 0, 1));
+                    cow.bubble.visible = false;
+                }
+                // Kuyruk sallama
+                cow.tailPivot.rotation.z = Math.sin(tNow * 3.8 + cow.grazePhase) * 0.35;
+            }
+
+            // 2. Seyirciler (Alkış, zıplama ve bisikletçinin yanında koşma)
+            for (let i = 0; i < spectators.length; i++) {
+                const sp = spectators[i];
+                const distToFocus = refRider ? (refRider.progress - sp.progress) * WORLD_LENGTH : 999;
+                const distToLeader = (leaderProg - sp.progress) * WORLD_LENGTH;
+                const excited = Math.abs(distToFocus) < 34 || Math.abs(distToLeader) < 28;
+
+                if (sp.isRunner) {
+                    // Bisikletçi hizasına gelince yol kenarından koşmaya başla!
+                    if (sp.runState === 'idle' && (Math.abs(distToFocus) < 6.5 || Math.abs(distToLeader) < 5.5)) {
+                        sp.runState = 'running';
+                        sp.runTimer = 3.2 + Math.random() * 1.8;
+                    }
+
+                    if (sp.runState === 'running') {
+                        sp.runTimer -= sdt;
+                        const runSpeed = 7.4; // Bisikletçiye eşlik etme koşu hızı
+                        sp.progress = clamp(sp.progress + (runSpeed * sdt) / WORLD_LENGTH, 0.01, 0.99);
+                        const s = sampleRoad(sp.progress);
+                        const pos = s.pos.clone().addScaledVector(s.right, sp.latOffset);
+                        pos.y = getTerrainY(s, pos.x, pos.z, Math.abs(sp.latOffset));
+                        sp.mesh.position.copy(pos);
+                        sp.mesh.rotation.y = Math.atan2(s.tan.x, s.tan.z);
+
+                        // Koşma animasyonu (bacaklar & kollar)
+                        const runCycle = tNow * 14 + sp.phase;
+                        sp.legL.rotation.x = Math.sin(runCycle) * 0.78;
+                        sp.legR.rotation.x = -Math.sin(runCycle) * 0.78;
+                        sp.armL.rotation.x = -Math.sin(runCycle) * 0.75 - 0.35;
+                        sp.armR.rotation.x = Math.sin(runCycle) * 0.75 - 0.35;
+                        sp.bodyGroup.position.y = Math.abs(Math.sin(runCycle)) * 0.16;
+
+                        if (sp.runTimer <= 0) {
+                            sp.runState = 'done';
+                            sp.legL.rotation.x = 0;
+                            sp.legR.rotation.x = 0;
+                            sp.bodyGroup.position.y = 0;
+                        }
+                        continue;
+                    }
+                }
+
+                // Sabit seyirciler: Alkışlama ve zıplama
+                const energy = excited ? 1.0 : 0.25;
+                if (sp.type === 'jump' || (sp.isRunner && sp.runState === 'done')) {
+                    const jumpFreq = excited ? 8.5 : 3.0;
+                    sp.bodyGroup.position.y = Math.max(0, Math.sin(tNow * jumpFreq + sp.phase)) * 0.34 * energy;
+                    sp.armL.rotation.x = -2.4 + Math.sin(tNow * 10 + sp.phase) * 0.35 * energy;
+                    sp.armR.rotation.x = -2.4 - Math.sin(tNow * 10 + sp.phase) * 0.35 * energy;
+                    sp.armL.rotation.z = -0.35;
+                    sp.armR.rotation.z = 0.35;
+                } else {
+                    // Alkışlama (eller önde birbirine vurur)
+                    const clap = Math.abs(Math.sin(tNow * (excited ? 12 : 4) + sp.phase));
+                    sp.bodyGroup.position.y = clap * 0.06 * energy;
+                    sp.armL.rotation.x = -1.25;
+                    sp.armR.rotation.x = -1.25;
+                    sp.armL.rotation.z = 0.15 + clap * 0.38 * energy;
+                    sp.armR.rotation.z = -(0.15 + clap * 0.38 * energy);
+                }
+            }
+        }
+
+        // ===================== TELSİZ & TAKTİK MOTORU =====================
+        function showRadioToast(msg) {
+            const el = document.getElementById('radio-toast');
+            if (!el) return;
+            el.textContent = '📻 ' + msg;
+            el.classList.remove('hidden');
+            clearTimeout(radioTimeout);
+            radioTimeout = setTimeout(() => el.classList.add('hidden'), 3600);
+        }
+
+        function getPlayerRiders() {
+            return cyclists.filter(c => c.team.isPlayer);
+        }
+
+        function getPelotonProgress() {
+            const sorted = cyclists.slice().sort((a, b) => b.progress - a.progress);
+            return sorted[Math.floor(sorted.length * 0.45)].progress;
+        }
+
+        function issueOrder(order) {
+            if (!selectedCyclist || !selectedCyclist.team.isPlayer) {
+                showRadioToast('Komut vermek için Anadolu Pro takımından bir bisikletçi seç!');
+                return;
+            }
+            const r = selectedCyclist;
+
+            if (order === 'train') {
+                playerTrainActive = !playerTrainActive;
+                if (playerTrainActive) {
+                    playerEchelonActive = false;
+                    const team = getPlayerRiders();
+                    const sprinter = team.find(x => x.role === 'Sprinter') || r;
+                    const others = team.filter(x => x !== sprinter).sort((a, b) => b.stats.flat - a.stats.flat);
+                    others.forEach((c, idx) => {
+                        c.order = 'train';
+                        c.trainSlot = idx;
+                    });
+                    sprinter.order = 'train';
+                    sprinter.trainSlot = others.length;
+                    showRadioToast(`🚂 Sprint Treni kuruldu! ${sprinter.name} en arkada korunuyor.`);
+                } else {
+                    getPlayerRiders().forEach(c => { if (c.order === 'train') c.order = 'conserve'; });
+                    showRadioToast('Sprint Treni dağıtıldı.');
+                }
+                updateCommandButtonsUI();
+                return;
+            }
+
+            if (order === 'echelon') {
+                playerEchelonActive = !playerEchelonActive;
+                if (playerEchelonActive) {
+                    playerTrainActive = false;
+                    getPlayerRiders().forEach((c, idx) => {
+                        if (c.order !== 'bidon') {
+                            c.order = 'echelon';
+                            c.trainSlot = idx;
+                        }
+                    });
+                    showRadioToast('🌬️ Yan rüzgar EŞELONU kuruldu! Rakipler zorlanıyor!');
+                } else {
+                    getPlayerRiders().forEach(c => { if (c.order === 'echelon') c.order = 'conserve'; });
+                    showRadioToast('Eşelon düzeni sonlandırıldı.');
+                }
+                updateCommandButtonsUI();
+                return;
+            }
+
+            if (order === 'bidon') {
+                if (carBottles <= 0) {
+                    showRadioToast('Takım arabasında matara kalmadı!');
+                    return;
+                }
+                // Lider seçiliyse en dinç domestiği gönder
+                let carrier = r;
+                if (r.role === 'Lider' || r.role === 'Sprinter' || r.role === 'Tırmanış') {
+                    const doms = getPlayerRiders().filter(c => c.role === 'Domestik' && c.order !== 'bidon');
+                    if (doms.length > 0) {
+                        doms.sort((a, b) => b.greenStamina - a.greenStamina);
+                        carrier = doms[0];
+                    }
+                }
+                carrier.order = 'bidon';
+                carrier.bidonPhase = 'going';
+                carrier.bidonTarget = r;
+                activeCarStatus = carrier.name + ' geliyor';
+                showRadioToast(`🍾 ${carrier.name}, ${r.name} için takım arabasına matara almaya düşüyor!`);
+                updateCommandButtonsUI();
+                return;
+            }
+
+            if (order === 'protect') {
+                const leader = getPlayerRiders().find(c => c.role === 'Lider') || getPlayerRiders()[0];
+                let protector = r;
+                if (r === leader) {
+                    const doms = getPlayerRiders().filter(c => c !== leader && c.order !== 'bidon');
+                    if (doms.length > 0) {
+                        doms.sort((a, b) => b.greenStamina - a.greenStamina);
+                        protector = doms[0];
+                    }
+                }
+                protector.order = 'protect';
+                protector.protectTarget = leader;
+                showRadioToast(`🤝 ${protector.name}, lider ${leader.name}'i rüzgardan koruyor!`);
+                updateCommandButtonsUI();
+                return;
+            }
+
+            // Tekil emirler (Peloton, Tempo, Atak, Kaçış, Kovala)
+            r.order = order;
+            const labels = {
+                conserve: `${r.name} pelotonda enerji koruyor.`,
+                pace: `${r.name} yüksek tempoya geçti!`,
+                attack: `🔥 ${r.name} ayağa kalktı ve ATAK yapıyor!`,
+                breakaway: `🚀 ${r.name} kaçış grubuna girmek için fırladı!`,
+                chase: `🎯 ${r.name} öndeki kaçış grubunu kovalıyor!`
+            };
+            showRadioToast(labels[order] || `${r.name} yeni emir aldı.`);
+            updateCommandButtonsUI();
+        }
+
+        // ===================== FİZİK, RÜZGAR & YAPAY ZEKA GÜNCELLEMESİ =====================
+        function updateSimulation(dt) {
+            if (isPaused || raceFinished) return;
+            const sdt = dt * simSpeed;
+            raceTime += sdt;
+
+            // Rüzgar yönü ve hızı zamanla hafifçe değişsin
+            windChangeTimer += sdt;
+            if (windChangeTimer > 14) {
+                windChangeTimer = 0;
+                windAngle += (Math.random() - 0.5) * 0.55;
+                windSpeedKmh = clamp(windSpeedKmh + (Math.random() - 0.5) * 6, 8, 28);
+            }
+
+            const pelotonProg = getPelotonProgress();
+            const leaderProg = cyclists.reduce((m, c) => Math.max(m, c.progress), 0);
+
+            // Rakipler için basit akıllı AI
+            for (let i = 0; i < cyclists.length; i++) {
+                const c = cyclists[i];
+                if (c.team.isPlayer || c.finished) continue;
+
+                if (c.progress > 0.90 && c.role === 'Sprinter' && c.redExplosive > 25) {
+                    c.order = 'attack';
+                } else if (c.progress > 0.42 && c.progress < 0.55 && c.role === 'Tırmanış' && c.yellowEffort > 45) {
+                    c.order = (Math.random() < 0.015) ? 'attack' : (c.order === 'attack' ? 'attack' : 'pace');
+                } else if (c.progress > 0.10 && c.progress < 0.35 && c.role === 'Puncheur' && c.yellowEffort > 65 && Math.random() < 0.0025) {
+                    c.order = 'breakaway';
+                } else if (c.yellowEffort < 22 || c.redExplosive < 15) {
+                    c.order = 'conserve';
+                } else if (leaderProg - pelotonProg > 0.025 && c.role === 'Domestik' && c.yellowEffort > 40) {
+                    c.order = 'chase';
+                }
+            }
+
+            // Planlı atak kontrolü
+            for (let i = 0; i < cyclists.length; i++) {
+                const c = cyclists[i];
+                if (c.plannedAttackKm !== null && c.progress * STAGE_KM >= c.plannedAttackKm) {
+                    c.order = 'attack';
+                    showRadioToast(`⏱️ PLANLI ATAK! ${c.name} ${c.plannedAttackKm.toFixed(1)} km'de atağa kalktı!`);
+                    c.plannedAttackKm = null;
+                    updateCommandButtonsUI();
+                }
+            }
+
+            // Kaçış grubu tespiti
+            const breakawayRiders = cyclists.filter(c => c.progress > pelotonProg + 0.012 && !c.finished);
+
+            // Her bisikletçinin fiziğini güncelle
+            for (let i = 0; i < cyclists.length; i++) {
+                const c = cyclists[i];
+                const road = sampleRoad(c.progress);
+                c.currentGrade = road.grade;
+                c.currentCurvature = road.curvature;
+
+                // KOM (Zirve) kontrolü
+                if (!komClaimed && c.progress >= KOM_PROGRESS) {
+                    komClaimed = true;
+                    showRadioToast(`⛰️ ZİRVE (KOM) KAZANANI: ${c.name} (${c.team.name})!`);
+                }
+
+                // Finiş kontrolü
+                if (!c.finished && c.progress >= 0.992) {
+                    c.finished = true;
+                    c.finishTime = raceTime;
+                    finishList.push(c);
+                    if (finishList.length === 1) {
+                        showRadioToast(`🏁 ETAP ŞAMPİYONU: ${c.name} (${c.team.name})!`);
+                    }
+                    if (finishList.length >= 6 || finishList.every(x => x.team.isPlayer) || finishList.length === cyclists.length) {
+                        // İlk 6 geçtikten kısa süre sonra veya tüm oyuncu takımı bitirince ekranı aç
+                        if (finishList.length >= 8) {
+                            openFinishModal();
+                        }
+                    }
+                }
+
+                // --- 10 STAT KATSAYILARI (0.0 – 1.0 normalize) ---
+                const sFlat = (c.stats.flat - 60) / 39;
+                const sMtn  = (c.stats.mountain - 60) / 39;
+                const sPun  = (c.stats.punch - 60) / 39;
+                const sSpr  = (c.stats.sprint - 60) / 39;
+                const sAcc  = (c.stats.accel - 60) / 39;
+                const sSta  = (c.stats.stamina - 60) / 39;
+                const sRes  = (c.stats.resistance - 60) / 39;
+                const sRec  = (c.stats.recovery - 60) / 39;
+                const sTT   = (c.stats.tt - 60) / 39;
+                const sDown = (c.stats.downhill - 60) / 39;
+
+                // --- RÜZGAR & KORUMA (DRAFTING) ---
+                const windVec = new THREE.Vector2(Math.sin(windAngle), Math.cos(windAngle));
+                const roadFwd = new THREE.Vector2(road.tan.x, road.tan.z).normalize();
+                const roadRight2D = new THREE.Vector2(road.right.x, road.right.z).normalize();
+                const crossWind = windVec.dot(roadRight2D); // + ise rüzgar sağdan sola/soldan sağa
+                const headWind = -windVec.dot(roadFwd);
+
+                // Önünde yakın bir sürücü var mı?
+                let hasDraft = false;
+                let protectedByTeammate = false;
+                for (let j = 0; j < cyclists.length; j++) {
+                    if (i === j) continue;
+                    const o = cyclists[j];
+                    const dProg = (o.progress - c.progress) * WORLD_LENGTH;
+                    const dLat = Math.abs(o.lateral - c.lateral);
+                    if (dProg > 0.8 && dProg < 5.2 && dLat < 1.35) {
+                        hasDraft = true;
+                        if (o.team === c.team && o.order === 'protect' && o.protectTarget === c) {
+                            protectedByTeammate = true;
+                        }
+                        break;
+                    }
+                }
+                const inEchelon = (c.order === 'echelon' && c.trainSlot > 0);
+                c.windExposed = !hasDraft && !protectedByTeammate && !inEchelon;
+
+                // --- HEDEF HIZ & YANAL POZİSYON ---
+                let baseSpeed = 12.2 + sFlat * 1.15; // ~44-48 km/s düz yol
+                let targetLat = ((c.index % 6) - 2.5) * 1.15;
+
+                // Eğim etkisi (DAĞ & İNİ)
+                if (road.grade > 0.008) {
+                    const climbPenalty = road.grade * (58 - sMtn * 19);
+                    baseSpeed -= climbPenalty;
+                } else if (road.grade < -0.008) {
+                    const descendBonus = -road.grade * (26 + sDown * 18);
+                    baseSpeed += descendBonus;
+                }
+
+                // Viraj hız kaybı (İNİ statı korur)
+                if (road.curvature > 0.12) {
+                    baseSpeed -= road.curvature * (1.25 - sDown * 0.65);
+                }
+
+                // Emir bazlı davranış
+                let yellowDrain = 0.0;
+                let redDrain = 0.0;
+                let greenDrain = (0.34 - sSta * 0.14) * (1.0 - sFlat * 0.15);
+
+                if (c.finished) {
+                    baseSpeed = 5.0;
+                    targetLat = 3.2;
+                } else if (c.order === 'bidon') {
+                    if (c.bidonPhase === 'going') {
+                        const distToCar = (c.progress - teamCar.progress) * WORLD_LENGTH;
+                        baseSpeed = distToCar > 3 ? 6.2 : teamCar.speed;
+                        targetLat = teamCar.lateral - 1.4;
+                        if (distToCar <= 3.2) {
+                            const take = Math.min(3, carBottles);
+                            carBottles = Math.max(0, carBottles - take);
+                            c.bottles = 2;
+                            c.bidonPhase = 'returning';
+                            activeCarStatus = 'Matara verildi';
+                            showRadioToast(`🍾 ${c.name} takım arabasından mataraları aldı, gruba dönüyor!`);
+                        }
+                    } else if (c.bidonPhase === 'returning') {
+                        const tgt = c.bidonTarget || getPlayerRiders()[0];
+                        baseSpeed += 2.6 + sTT * 0.8;
+                        targetLat = tgt.lateral - 0.9;
+                        yellowDrain += 1.6;
+                        if (c.progress >= tgt.progress - 0.001) {
+                            tgt.bottles = Math.min(2, tgt.bottles + 1);
+                            tgt.greenStamina = Math.min(100, tgt.greenStamina + 14);
+                            tgt.yellowEffort = Math.min(100, tgt.yellowEffort + 18);
+                            c.order = 'conserve';
+                            c.bidonPhase = 'none';
+                            activeCarStatus = 'Hazır';
+                            showRadioToast(`💧 ${c.name}, ${tgt.name}'e matara teslim etti! (+Enerji)`);
+                        }
+                    }
+                } else if (c.order === 'protect') {
+                    const tgt = c.protectTarget || getPlayerRiders()[0];
+                    const idealProg = tgt.progress + 2.3 / WORLD_LENGTH;
+                    const err = (idealProg - c.progress) * WORLD_LENGTH;
+                    baseSpeed = tgt.speed + clamp(err * 1.4, -3.5, 3.5);
+                    targetLat = tgt.lateral + (crossWind > 0 ? 0.5 : -0.5);
+                    yellowDrain += 1.4;
+                } else if (c.order === 'train') {
+                    const team = getPlayerRiders().filter(x => x.order === 'train');
+                    const sprinter = team.find(x => x.role === 'Sprinter');
+                    // Son 550m'de sprinter fırlasın
+                    if (c === sprinter && c.progress > 0.89 && c.redExplosive > 12) {
+                        c.order = 'attack';
+                        showRadioToast(`🚀 SPRİNT TRENİ FİNALİ! ${c.name} sprinte fırladı!`);
+                    } else {
+                        const leadTrain = team.find(x => x.trainSlot === 0) || c;
+                        if (c.trainSlot === 0) {
+                            baseSpeed += 2.1 + sTT * 0.85;
+                            yellowDrain += 3.2 - sRes * 0.8;
+                            targetLat = -2.2;
+                            if (c.yellowEffort < 18 && team.length > 1) {
+                                // Yorulan çekici kenara çekilir
+                                c.order = 'conserve';
+                                team.forEach(x => { if (x !== c && x.trainSlot > 0) x.trainSlot--; });
+                            }
+                        } else {
+                            const idealProg = leadTrain.progress - (c.trainSlot * 2.4) / WORLD_LENGTH;
+                            const err = (idealProg - c.progress) * WORLD_LENGTH;
+                            baseSpeed = leadTrain.speed + clamp(err * 1.6, -3.0, 3.5);
+                            targetLat = -2.2;
+                            yellowDrain += 0.55;
+                        }
+                    }
+                } else if (c.order === 'echelon') {
+                    const team = getPlayerRiders().filter(x => x.order === 'echelon');
+                    const head = team.find(x => x.trainSlot === 0) || c;
+                    const windSide = crossWind >= 0 ? 1 : -1;
+                    if (c.trainSlot === 0) {
+                        baseSpeed += 1.9 + sTT * 0.9;
+                        yellowDrain += 2.6 - sRes * 0.7;
+                        targetLat = windSide * 2.8;
+                    } else {
+                        const idealProg = head.progress - (c.trainSlot * 1.9) / WORLD_LENGTH;
+                        const err = (idealProg - c.progress) * WORLD_LENGTH;
+                        baseSpeed = head.speed + clamp(err * 1.5, -2.8, 3.2);
+                        targetLat = clamp(windSide * (2.8 - c.trainSlot * 0.95), -4.2, 4.2);
+                        yellowDrain += 0.45;
+                    }
+                } else if (c.order === 'attack') {
+                    const isClimb = road.grade > 0.03;
+                    const burst = isClimb ? (2.3 + sPun * 1.45) : (2.6 + sSpr * 1.65);
+                    if (c.redExplosive > 4 && c.yellowEffort > 6) {
+                        baseSpeed += burst;
+                        targetLat = -3.4; // Sola açılıp atak yap
+                        redDrain += isClimb ? (7.5 - sPun * 2.2) : (8.5 - sSpr * 2.5);
+                        yellowDrain += 2.8 - sRes * 0.8;
+                    } else {
+                        c.order = 'pace';
+                    }
+                } else if (c.order === 'breakaway') {
+                    baseSpeed += 1.55 + sTT * 0.95;
+                    targetLat = -1.6 + Math.sin(raceTime * 0.4 + c.index) * 0.6;
+                    // Kaçış grubunda rotasyon tasarrufu
+                    const inGroup = breakawayRiders.length >= 2 && breakawayRiders.includes(c);
+                    yellowDrain += (inGroup ? 1.55 : 2.35) - sRes * 0.6;
+                    if (c.yellowEffort < 14) c.order = 'conserve';
+                } else if (c.order === 'chase') {
+                    const gap = (leaderProg - c.progress) * WORLD_LENGTH;
+                    if (gap > 6) {
+                        baseSpeed += 1.7 + sTT * 0.85;
+                        yellowDrain += 2.4 - sRes * 0.65;
+                        targetLat = 0.8;
+                    } else {
+                        c.order = 'conserve';
+                    }
+                } else if (c.order === 'pace') {
+                    baseSpeed += 0.95 + sFlat * 0.55;
+                    yellowDrain += 1.35 - sRes * 0.45;
+                } else {
+                    // Pelotonda koruma (conserve)
+                    const distFromPeloton = (pelotonProg - c.progress) * WORLD_LENGTH;
+                    baseSpeed += clamp(distFromPeloton * 0.12, -1.6, 1.8);
+                    // Pelotonda toparlanma (TOP statı)
+                    const recRate = (1.6 + sRec * 1.4) * (road.grade < 0 ? 1.5 : 1.0);
+                    yellowDrain -= recRate;
+                }
+
+                // Rüzgar direnci (DİR & ZK etkiler)
+                const windDrag = (windSpeedKmh / 25) * (0.55 + Math.max(0, headWind) * 0.65 + Math.abs(crossWind) * 0.55);
+                if (c.windExposed && !c.finished) {
+                    baseSpeed -= windDrag * (0.95 - sTT * 0.32);
+                    yellowDrain += windDrag * (1.25 - sRes * 0.45);
+                    // Eşelon aktifse korumasız rakipler ekstra yıpranır
+                    if (playerEchelonActive && !c.team.isPlayer && Math.abs(crossWind) > 0.35) {
+                        yellowDrain += 1.3;
+                        baseSpeed -= 0.7;
+                    }
+                } else if (protectedByTeammate) {
+                    yellowDrain -= 0.9;
+                }
+
+                // Otomatik su içme (Yeşil bar %65 altına inince)
+                if (c.bottles > 0 && c.greenStamina < 65 && c.bottleDrinkTimer <= 0) {
+                    c.bottles--;
+                    c.greenStamina = Math.min(100, c.greenStamina + 16);
+                    c.yellowEffort = Math.min(100, c.yellowEffort + 10);
+                    c.bottleDrinkTimer = 14;
+                }
+                if (c.bottleDrinkTimer > 0) c.bottleDrinkTimer -= sdt;
+
+                // Enerji barlarını güncelle
+                c.greenStamina = clamp(c.greenStamina - greenDrain * sdt, 0, 100);
+                c.yellowEffort = clamp(c.yellowEffort - yellowDrain * sdt, 0, 100);
+                if (redDrain > 0) {
+                    c.redExplosive = clamp(c.redExplosive - redDrain * sdt, 0, 100);
+                } else {
+                    // Kırmızı bar çok yavaş toparlanır
+                    c.redExplosive = clamp(c.redExplosive + (0.45 + sRec * 0.35) * sdt, 0, 100);
+                }
+
+                // Yorgunluk hız cezası
+                if (c.greenStamina < 25) baseSpeed *= (0.76 + (c.greenStamina / 25) * 0.24);
+                if (c.yellowEffort < 12) baseSpeed *= 0.80;
+                baseSpeed = clamp(baseSpeed, 3.8, 22.5);
+
+                // İvmelenme (HIZ statı belirler)
+                const accelRate = 1.6 + sAcc * 2.2;
+                c.speed = lerp(c.speed, baseSpeed, clamp(sdt * accelRate, 0, 1));
+                c.speedKmh = Math.round(c.speed * 3.55);
+
+                // İlerleme & Yanal hareket
+                c.progress = clamp(c.progress + (c.speed * sdt) / WORLD_LENGTH, 0, 0.999);
+                c.targetLateral = clamp(targetLat, -ROAD_WIDTH * 0.42, ROAD_WIDTH * 0.42);
+                c.lateral = lerp(c.lateral, c.targetLateral, clamp(sdt * 2.6, 0, 1));
+            }
+
+            // Yumuşak çarpışma ayrıştırması (bisikletçiler iç içe geçmesin)
+            for (let i = 0; i < cyclists.length; i++) {
+                for (let j = i + 1; j < cyclists.length; j++) {
+                    const a = cyclists[i], b = cyclists[j];
+                    const dz = (a.progress - b.progress) * WORLD_LENGTH;
+                    const dx = a.lateral - b.lateral;
+                    if (Math.abs(dz) < 1.9 && Math.abs(dx) < 0.82) {
+                        const push = (0.82 - Math.abs(dx)) * 0.5 * (dx >= 0 ? 1 : -1);
+                        a.lateral = clamp(a.lateral + push * 0.45, -ROAD_WIDTH * 0.43, ROAD_WIDTH * 0.43);
+                        b.lateral = clamp(b.lateral - push * 0.45, -ROAD_WIDTH * 0.43, ROAD_WIDTH * 0.43);
+                    }
+                }
+            }
+
+            // 3D pozisyon, yönelim ve animasyonları uygula
+            const sorted = cyclists.slice().sort((a, b) => b.progress - a.progress);
+            sorted.forEach((c, idx) => { c.rank = idx + 1; });
+
+            for (let i = 0; i < cyclists.length; i++) {
+                const c = cyclists[i];
+                const road = sampleRoad(c.progress);
+                const worldPos = road.pos.clone().addScaledVector(road.right, c.lateral);
+                worldPos.y += 0.08;
+                c.root.position.copy(worldPos);
+
+                // Yol yönüne ve eğimine oturt
+                const lookTarget = worldPos.clone().add(road.tan);
+                c.root.lookAt(lookTarget);
+
+                // Peloton atak yapanı görünce hafifçe kafasını çevirsin
+                c.headTurn = lerp(c.headTurn, (c.order === 'conserve' && leaderProg > c.progress + 0.004) ? 0.25 : 0, clamp(sdt * 3, 0, 1));
+                c.updatePose(sdt);
+            }
+
+            // 3D Takım Arabasını güncelle (Pelotonun 26 birim arkasında)
+            if (teamCar) {
+                const targetCarProg = clamp(pelotonProg - 28 / WORLD_LENGTH, 0.002, 0.96);
+                const prevProg = teamCar.progress;
+                teamCar.progress = lerp(teamCar.progress, targetCarProg, clamp(sdt * 1.4, 0, 1));
+                teamCar.speed = ((teamCar.progress - prevProg) * WORLD_LENGTH) / Math.max(sdt, 0.001);
+
+                const carRoad = sampleRoad(teamCar.progress);
+                const carPos = carRoad.pos.clone().addScaledVector(carRoad.right, teamCar.lateral);
+                carPos.y += 0.08;
+                teamCar.mesh.position.copy(carPos);
+                teamCar.mesh.lookAt(carPos.clone().add(carRoad.tan));
+
+                teamCar.wheels.forEach(w => { w.rotation.x += (teamCar.speed / 0.36) * sdt; });
+                const blink = Math.sin(performance.now() * 0.015) > 0;
+                teamCar.beaconMat.color.setHex(blink ? 0xfbbf24 : 0xd97706);
+            }
+
+            // Ağaçların rüzgarda hafif salınımı
+            const tNow = performance.now() * 0.0015;
+            for (let i = 0; i < trees.length; i++) {
+                const tr = trees[i];
+                if (tr.userData.crown) {
+                    tr.userData.crown.rotation.z = Math.sin(tNow + tr.userData.swayPhase) * 0.032 * (windSpeedKmh / 16);
+                }
+            }
+
+            // İnekler, buzağılar ve seyircilerin canlı animasyonları
+            updateLivingWorld(sdt);
+
+            // Rüzgar esintisi çizgileri (Odak çevresinde akar)
+            const focusObj = (followTeamCar && teamCar) ? teamCar.mesh : (selectedCyclist ? selectedCyclist.root : null);
+            if (focusObj) {
+                const wdx = Math.sin(windAngle) * (windSpeedKmh * 0.85);
+                const wdz = Math.cos(windAngle) * (windSpeedKmh * 0.85);
+                for (let i = 0; i < windLines.length; i++) {
+                    const wl = windLines[i];
+                    wl.userData.ox += wdx * wl.userData.spd * sdt;
+                    wl.userData.oz += wdz * wl.userData.spd * sdt;
+                    if (wl.userData.ox > 32) wl.userData.ox -= 64;
+                    if (wl.userData.ox < -32) wl.userData.ox += 64;
+                    if (wl.userData.oz > 32) wl.userData.oz -= 64;
+                    if (wl.userData.oz < -32) wl.userData.oz += 64;
+                    wl.position.set(
+                        focusObj.position.x + wl.userData.ox,
+                        focusObj.position.y + wl.userData.oy,
+                        focusObj.position.z + wl.userData.oz
+                    );
+                    wl.rotation.y = windAngle;
+                }
+            }
+        }
+
+        // ===================== KAMERA & GÖLGE TAKİBİ =====================
+        function updateCamera(dt) {
+            const targetObj = (followTeamCar && teamCar) ? teamCar.mesh : (selectedCyclist ? selectedCyclist.root : null);
+            if (!targetObj) return;
+
+            const prog = (followTeamCar && teamCar) ? teamCar.progress : selectedCyclist.progress;
+            const road = sampleRoad(prog);
+            const focusPos = targetObj.position.clone();
+
+            // Güneş gölgesini takip ettir (gölgeler hiç kesilmez)
+            if (sunLight) {
+                sunLight.position.set(focusPos.x + 42, focusPos.y + 75, focusPos.z + 32);
+                sunLight.target.position.copy(focusPos);
+                sunLight.target.updateMatrixWorld();
+            }
+
+            // 3 Kamera Modu
+            let distBack = 20, heightUp = 36, lookAhead = 12;
+            if (camModeIdx === 1) { // Helikopter
+                distBack = 16; heightUp = 14; lookAhead = 10;
+            } else if (camModeIdx === 2) { // Yakın Takip
+                distBack = 7.5; heightUp = 4.2; lookAhead = 6;
+            }
+
+            const baseYaw = Math.atan2(road.tan.x, road.tan.z) + userYawOffset;
+            const pitchAdj = clamp(userPitchOffset, -0.35, 0.45);
+            const desiredPos = new THREE.Vector3(
+                focusPos.x - Math.sin(baseYaw) * distBack,
+                focusPos.y + heightUp * (1 + pitchAdj),
+                focusPos.z - Math.cos(baseYaw) * distBack
+            );
+            const desiredLook = focusPos.clone().addScaledVector(road.tan, lookAhead);
+            desiredLook.y += 1.0;
+
+            camPosCurrent.lerp(desiredPos, clamp(dt * 5.0, 0, 1));
+            camLookCurrent.lerp(desiredLook, clamp(dt * 6.5, 0, 1));
+            camera.position.copy(camPosCurrent);
+            camera.lookAt(camLookCurrent);
+
+            // Atak sırasında hafif FOV genişlemesi
+            const targetFov = (!followTeamCar && selectedCyclist && selectedCyclist.order === 'attack') ? 54 : 46;
+            camera.fov = lerp(camera.fov, targetFov, clamp(dt * 4, 0, 1));
+            camera.updateProjectionMatrix();
+
+            // 3D Üstü Yüzen Etiket Konumlandırma
+            const tagEl = document.getElementById('floating-rider-tag');
+            if (tagEl && selectedCyclist && !followTeamCar && !document.body.classList.contains('hud-hidden')) {
+                const headWorld = selectedCyclist.root.position.clone();
+                headWorld.y += 2.25;
+                headWorld.project(camera);
+                if (headWorld.z < 1) {
+                    const sx = (headWorld.x * 0.5 + 0.5) * window.innerWidth;
+                    const sy = (-headWorld.y * 0.5 + 0.5) * window.innerHeight;
+                    tagEl.style.left = sx + 'px';
+                    tagEl.style.top = sy + 'px';
+                    tagEl.classList.remove('hidden');
+                } else {
+                    tagEl.classList.add('hidden');
+                }
+            } else if (tagEl) {
+                tagEl.classList.add('hidden');
+            }
+        }
+
+        // ===================== UI, EĞİM PROFİLİ & MİNİ MAP =====================
+        const ORDER_SHORT = {
+            conserve: 'PEL', pace: 'TMP', attack: 'ATK', breakaway: 'KAÇ',
+            chase: 'KOV', bidon: 'MAT', protect: 'KOR', train: 'TRN', echelon: 'EŞL'
+        };
+
+        function buildRosterDOM() {
+            const list = document.getElementById('roster-list');
+            if (!list) return;
+            list.innerHTML = '';
+            const players = getPlayerRiders();
+            players.forEach((c, idx) => {
+                const card = document.createElement('div');
+                card.id = 'card-' + c.id;
+                card.className = 'rider-card rounded-xl p-1.5 border border-white/10 bg-white/5 hover:bg-white/10';
+                card.innerHTML = `
+                    <div class="flex items-center justify-between text-[11px] mb-1">
+                        <div class="flex items-center gap-1.5 truncate">
+                            <span id="rk-${c.id}" class="text-[10px] font-black text-amber-300 w-5">#${c.rank}</span>
+                            <span class="font-bold text-white truncate">${c.name}</span>
+                            <span class="text-[9px] text-slate-400">(${c.role.slice(0, 3)})</span>
+                            <span id="warn-${c.id}" class="hidden text-[10px]" title="Kritik Enerji / Matara">⚠️</span>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <span id="bt-${c.id}" class="text-[9px] text-sky-300 font-bold">2🍾</span>
+                            <span id="od-${c.id}" class="text-[9px] font-black px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">PEL</span>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-1">
+                        <div class="h-1 bg-slate-800 rounded-full overflow-hidden"><div id="bg-${c.id}" class="h-full bg-emerald-400" style="width:100%"></div></div>
+                        <div class="h-1 bg-slate-800 rounded-full overflow-hidden"><div id="by-${c.id}" class="h-full bg-amber-400" style="width:100%"></div></div>
+                        <div class="h-1 bg-slate-800 rounded-full overflow-hidden"><div id="br-${c.id}" class="h-full bg-rose-500" style="width:100%"></div></div>
+                    </div>
+                `;
+                card.addEventListener('click', () => selectCyclist(c));
+                list.appendChild(card);
+            });
+        }
+
+        function selectCyclist(c) {
+            selectedCyclist = c;
+            followTeamCar = false;
+            updateCommandButtonsUI();
+            renderStatsGrid(c);
+            updateHUD();
+        }
+
+        function renderStatsGrid(c) {
+            const grid = document.getElementById('focus-stats-grid');
+            if (!grid || !c) return;
+            grid.innerHTML = '';
+            STAT_META.forEach(m => {
+                const val = c.stats[m.key];
+                const col = val >= 88 ? 'text-amber-300 border-amber-400/40 bg-amber-500/10'
+                          : val >= 80 ? 'text-emerald-300 border-emerald-400/30 bg-emerald-500/10'
+                          : 'text-slate-200 border-white/10 bg-white/5';
+                const box = document.createElement('div');
+                box.title = `${m.full}: ${val}/99`;
+                box.className = `rounded-lg p-1 border ${col}`;
+                box.innerHTML = `<div class="text-[8px] font-bold opacity-80">${m.short}</div><div class="text-[11px] font-black">${val}</div>`;
+                grid.appendChild(box);
+            });
+        }
+
+        function updateCommandButtonsUI() {
+            const ids = ['conserve', 'pace', 'attack', 'breakaway', 'chase', 'bidon', 'protect', 'train', 'echelon'];
+            ids.forEach(id => {
+                const btn = document.getElementById('cmd-' + id);
+                if (btn) btn.classList.remove('cmd-active');
+            });
+
+            if (selectedCyclist && selectedCyclist.team.isPlayer) {
+                const activeBtn = document.getElementById('cmd-' + selectedCyclist.order);
+                if (activeBtn) activeBtn.classList.add('cmd-active');
+            }
+            if (playerTrainActive) {
+                const tb = document.getElementById('cmd-train');
+                if (tb) tb.classList.add('cmd-active');
+            }
+            if (playerEchelonActive) {
+                const eb = document.getElementById('cmd-echelon');
+                if (eb) eb.classList.add('cmd-active');
+            }
+            const carBtn = document.getElementById('btn-car-cam');
+            if (carBtn) carBtn.classList.toggle('cmd-active', followTeamCar);
+        }
+
+        function updateHUD() {
+            if (!selectedCyclist) return;
+
+            const leader = cyclists.reduce((best, c) => (c.progress > best.progress ? c : best), cyclists[0]);
+            const distKm = leader.progress * STAGE_KM;
+            document.getElementById('hud-dist').textContent = distKm.toFixed(2);
+            document.getElementById('hud-rem').textContent = Math.max(0, STAGE_KM - distKm).toFixed(2) + ' km';
+            document.getElementById('hud-progress').style.width = clamp(leader.progress * 100, 0, 100) + '%';
+
+            // Kaçış farkı
+            const pelProg = getPelotonProgress();
+            const gapMeters = (leader.progress - pelProg) * WORLD_LENGTH;
+            const gapSec = Math.round(gapMeters / 12.5);
+            document.getElementById('hud-gap').textContent = gapSec >= 3 ? `+${gapSec} sn (${leader.name.split(' ')[0]})` : 'Toplu';
+
+            // Rüzgar göstergesi
+            const deg = Math.round((windAngle * 180) / Math.PI);
+            const wArrow = document.getElementById('wind-arrow');
+            if (wArrow) wArrow.style.transform = `rotate(${deg}deg)`;
+            const wPill = document.getElementById('wind-pill');
+            const isStrongCross = Math.abs(Math.sin(windAngle)) > 0.6 && windSpeedKmh >= 16;
+            if (wPill) wPill.classList.toggle('wind-alert', isStrongCross);
+            document.getElementById('wind-text').textContent = `${Math.round(windSpeedKmh)} km/s ${isStrongCross ? 'Yan!' : 'Esinti'}`;
+
+            // Stok & Takım arabası durumu
+            document.getElementById('car-bottles').textContent = carBottles;
+            const csHud = document.getElementById('car-status-hud');
+            if (csHud) csHud.textContent = activeCarStatus;
+
+            // Sol kadro kartları
+            getPlayerRiders().forEach(c => {
+                const card = document.getElementById('card-' + c.id);
+                if (card) card.classList.toggle('selected', selectedCyclist === c && !followTeamCar);
+                const rk = document.getElementById('rk-' + c.id);
+                if (rk) rk.textContent = '#' + c.rank;
+                const bt = document.getElementById('bt-' + c.id);
+                if (bt) bt.textContent = c.bottles + '🍾';
+                const od = document.getElementById('od-' + c.id);
+                if (od) od.textContent = ORDER_SHORT[c.order] || 'PEL';
+                const warn = document.getElementById('warn-' + c.id);
+                if (warn) warn.classList.toggle('hidden', !(c.greenStamina < 30 || c.yellowEffort < 20 || c.bottles === 0));
+                const bg = document.getElementById('bg-' + c.id);
+                if (bg) bg.style.width = c.greenStamina + '%';
+                const by = document.getElementById('by-' + c.id);
+                if (by) by.style.width = c.yellowEffort + '%';
+                const br = document.getElementById('br-' + c.id);
+                if (br) br.style.width = c.redExplosive + '%';
+            });
+
+            // Telsiz hedef başlığı
+            document.getElementById('radio-target').textContent = selectedCyclist.name;
+            const planBadge = document.getElementById('radio-plan-badge');
+            if (selectedCyclist.plannedAttackKm !== null) {
+                planBadge.textContent = selectedCyclist.plannedAttackKm.toFixed(1) + ' KM';
+                planBadge.classList.remove('hidden');
+            } else {
+                planBadge.classList.add('hidden');
+            }
+
+            // Sağ üst odak telemetri
+            const f = selectedCyclist;
+            document.getElementById('focus-name').textContent = `${f.name} (${f.num})`;
+            document.getElementById('focus-rank').textContent = '#' + f.rank;
+            document.getElementById('focus-status').textContent = `${f.team.name} • ${f.role} • ${ORDER_SHORT[f.order] || 'PEL'}`;
+            document.getElementById('focus-speed').textContent = f.speedKmh;
+            document.getElementById('focus-bottles').textContent = f.bottles;
+
+            const gradePct = (f.currentGrade * 100).toFixed(1);
+            const gEl = document.getElementById('focus-grade');
+            gEl.textContent = (f.currentGrade > 0 ? '+' : '') + gradePct + '%';
+            gEl.className = f.currentGrade > 0.04 ? 'text-rose-400' : (f.currentGrade < -0.02 ? 'text-sky-400' : 'text-emerald-400');
+
+            document.getElementById('focus-green-txt').textContent = Math.round(f.greenStamina) + '%';
+            document.getElementById('focus-green-bar').style.width = f.greenStamina + '%';
+            document.getElementById('focus-yellow-txt').textContent = Math.round(f.yellowEffort) + '%';
+            document.getElementById('focus-yellow-bar').style.width = f.yellowEffort + '%';
+            document.getElementById('focus-red-txt').textContent = Math.round(f.redExplosive) + '%';
+            document.getElementById('focus-red-bar').style.width = f.redExplosive + '%';
+
+            const wExp = document.getElementById('focus-wind-exp');
+            wExp.textContent = f.windExposed ? 'Yüksek (Açıkta)' : 'Korumalı (Draft)';
+            wExp.className = f.windExposed ? 'font-extrabold text-rose-300' : 'font-extrabold text-emerald-300';
+
+            // Yüzen 3D etiket metni
+            document.getElementById('float-rank').textContent = '#' + f.rank;
+            document.getElementById('float-name').textContent = f.name;
+            document.getElementById('float-speed').textContent = f.speedKmh + ' km/s';
+            document.getElementById('float-order').textContent = ORDER_SHORT[f.order] || 'PEL';
+
+            // Sağ alt Eğim Profili & Mini Map çizimi
+            drawElevationProfile(f);
+            drawMiniMap();
+        }
+
+        function drawElevationProfile(focusRider) {
+            const canvas = document.getElementById('elev-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width, h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+
+            const maxElev = 38;
+            const steps = 80;
+            for (let i = 0; i < steps; i++) {
+                const t0 = i / steps;
+                const t1 = (i + 1) / steps;
+                const s0 = sampleRoad(t0);
+                const s1 = sampleRoad(t1);
+                const x0 = t0 * w, x1 = t1 * w;
+                const y0 = h - 6 - (s0.pos.y / maxElev) * (h - 14);
+                const y1 = h - 6 - (s1.pos.y / maxElev) * (h - 14);
+
+                const g = s0.grade;
+                ctx.fillStyle = g > 0.05 ? 'rgba(239,68,68,0.68)'
+                              : g > 0.025 ? 'rgba(249,115,22,0.62)'
+                              : g < -0.02 ? 'rgba(56,189,248,0.5)'
+                              : 'rgba(16,185,129,0.5)';
+                ctx.beginPath();
+                ctx.moveTo(x0, h);
+                ctx.lineTo(x0, y0);
+                ctx.lineTo(x1, y1);
+                ctx.lineTo(x1, h);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // KOM dikey çizgisi
+            const komX = KOM_PROGRESS * w;
+            ctx.strokeStyle = 'rgba(239,68,68,0.6)';
+            ctx.setLineDash([2, 2]);
+            ctx.beginPath();
+            ctx.moveTo(komX, 4);
+            ctx.lineTo(komX, h);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Seçili sürücü noktası
+            const fx = focusRider.progress * w;
+            const fy = h - 6 - (sampleRoad(focusRider.progress).pos.y / maxElev) * (h - 14);
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath();
+            ctx.arc(fx, fy, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            const badge = document.getElementById('profile-grade-badge');
+            if (badge) {
+                const gp = (focusRider.currentGrade * 100).toFixed(1);
+                badge.textContent = (focusRider.currentGrade > 0 ? '+' : '') + gp + '%';
+            }
+        }
+
+        function drawMiniMap() {
+            const canvas = document.getElementById('minimap-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width, h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+
+            // Yol koordinatlarını normalize et: Z [0..-WORLD_LENGTH] -> X [14..w-14], X [-120..120] -> Y [14..h-14]
+            const mapPt = (pos) => ({
+                x: 14 + (-pos.z / WORLD_LENGTH) * (w - 28),
+                y: h * 0.5 + (pos.x / 230) * (h - 24)
+            });
+
+            // Yol çizgisi
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+            ctx.lineWidth = 3.5;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            for (let i = 0; i < roadSamples.length; i += 6) {
+                const p = mapPt(roadSamples[i].pos);
+                if (i === 0) ctx.moveTo(p.x, p.y);
+                else ctx.lineTo(p.x, p.y);
+            }
+            ctx.stroke();
+
+            // S ve F işaretleri
+            const pS = mapPt(roadSamples[0].pos);
+            const pF = mapPt(roadSamples[roadSamples.length - 1].pos);
+            ctx.font = 'bold 9px Inter, sans-serif';
+            ctx.fillStyle = '#34d399';
+            ctx.fillText('S', pS.x - 3, pS.y - 6);
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillText('F', pF.x - 3, pF.y - 6);
+
+            // Takım arabası
+            if (teamCar) {
+                const cp = mapPt(teamCar.mesh.position);
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(cp.x - 3, cp.y - 2, 6, 4);
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 0.8;
+                ctx.strokeRect(cp.x - 3, cp.y - 2, 6, 4);
+            }
+
+            // Bisikletçiler
+            for (let i = 0; i < cyclists.length; i++) {
+                const c = cyclists[i];
+                const mp = mapPt(c.root.position);
+                ctx.fillStyle = c.team.hex;
+                ctx.beginPath();
+                ctx.arc(mp.x, mp.y, c === selectedCyclist ? 4.2 : 2.6, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Seçili sürücü vurgu halkası
+            if (selectedCyclist) {
+                const sp = mapPt(selectedCyclist.root.position);
+                const pulseR = 6 + Math.sin(performance.now() * 0.01) * 2;
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.arc(sp.x, sp.y, pulseR, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+        }
+
+        function openFinishModal() {
+            if (raceFinished) return;
+            raceFinished = true;
+            const modal = document.getElementById('finish-modal');
+            const table = document.getElementById('finish-table');
+            if (!modal || !table) return;
+
+            const ranked = cyclists.slice().sort((a, b) => {
+                if (a.finished && b.finished) return a.finishTime - b.finishTime;
+                if (a.finished) return -1;
+                if (b.finished) return 1;
+                return b.progress - a.progress;
+            });
+
+            table.innerHTML = '';
+            ranked.forEach((c, idx) => {
+                const row = document.createElement('div');
+                row.className = `flex items-center justify-between px-3 py-1.5 rounded-xl ${c.team.isPlayer ? 'bg-red-500/20 border border-red-400/30' : 'bg-white/5'}`;
+                row.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <span class="font-black text-amber-300 w-5">#${idx + 1}</span>
+                        <span class="w-2 h-2 rounded-full" style="background:${c.team.hex}"></span>
+                        <span class="font-bold text-white">${c.name}</span>
+                        <span class="text-[10px] text-slate-400">(${c.team.name})</span>
+                    </div>
+                    <span class="font-mono text-[10px] text-emerald-300">${c.finished ? c.finishTime.toFixed(1) + 's' : ((c.progress * STAGE_KM).toFixed(2) + ' km')}</span>
+                `;
+                table.appendChild(row);
+            });
+            modal.classList.remove('hidden');
+        }
+
+        // ===================== YARIŞ BAŞLATMA / SIFIRLAMA =====================
+        function spawnRaceEntities() {
+            // Eski bisikletçileri temizle
+            cyclists.forEach(c => scene.remove(c.root));
+            cyclists = [];
+            if (teamCar) scene.remove(teamCar.mesh);
+
+            raceTime = 0;
+            raceFinished = false;
+            komClaimed = false;
+            finishList = [];
+            carBottles = 14;
+            playerTrainActive = false;
+            playerEchelonActive = false;
+            followTeamCar = false;
+            activeCarStatus = 'Hazır';
+            document.getElementById('finish-modal').classList.add('hidden');
+
+            let idx = 0;
+            TEAMS.forEach((team, tIdx) => {
+                team.riders.forEach((rDef, rIdx) => {
+                    const c = new Cyclist(team, rDef, idx);
+                    // Başlangıç grid dizilimi
+                    const row = Math.floor(idx / 6);
+                    const col = idx % 6;
+                    c.progress = 0.022 - row * 0.0016;
+                    c.lateral = (col - 2.5) * 1.45;
+                    c.targetLateral = c.lateral;
+                    cyclists.push(c);
+                    idx++;
+                });
+            });
+
+            teamCar = createTeamCar();
+            buildRosterDOM();
+            selectCyclist(cyclists[0]);
+            showRadioToast('🏁 Etap başladı! Takımını yönetmek için telsiz komutlarını kullan.');
+        }
+
+        // ===================== ETKİLEŞİM & OLAY DİNLEYİCİLERİ =====================
+        function bindEvents() {
+            // Telsiz komutları
+            ['conserve', 'pace', 'attack', 'breakaway', 'chase', 'bidon', 'protect', 'train', 'echelon'].forEach(cmd => {
+                const btn = document.getElementById('cmd-' + cmd);
+                if (btn) btn.addEventListener('click', () => issueOrder(cmd));
+            });
+
+            // Planlı atak
+            document.getElementById('btn-set-plan').addEventListener('click', () => {
+                if (!selectedCyclist || !selectedCyclist.team.isPlayer) return;
+                const km = clamp(parseFloat(document.getElementById('plan-km-input').value) || 2.2, 0.5, 4.8);
+                selectedCyclist.plannedAttackKm = km;
+                showRadioToast(`⏱️ ${selectedCyclist.name} için ${km.toFixed(1)} km'de atak planlandı!`);
+                updateHUD();
+            });
+
+            // Sağ panel sekmeleri
+            document.querySelectorAll('[data-rtab]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const target = btn.getAttribute('data-rtab');
+                    document.querySelectorAll('[data-rtab]').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    ['telemetry', 'stats', 'teams'].forEach(t => {
+                        const pane = document.getElementById('rtab-' + t);
+                        if (pane) pane.classList.toggle('hidden', t !== target);
+                    });
+                });
+            });
+
+            // Alt kontroller
+            document.getElementById('btn-restart').addEventListener('click', spawnRaceEntities);
+            document.getElementById('btn-finish-restart').addEventListener('click', spawnRaceEntities);
+
+            document.getElementById('btn-pause').addEventListener('click', togglePause);
+            document.getElementById('btn-cam').addEventListener('click', cycleCamera);
+            document.getElementById('btn-car-cam').addEventListener('click', () => {
+                followTeamCar = !followTeamCar;
+                updateCommandButtonsUI();
+                showRadioToast(followTeamCar ? '🚗 Kamera 3D Takım Arabasına odaklandı.' : '🎥 Kamera bisikletçiye döndü.');
+            });
+
+            const speeds = [1.0, 2.0, 4.0, 0.5];
+            let spdIdx = 0;
+            document.getElementById('btn-speed').addEventListener('click', () => {
+                spdIdx = (spdIdx + 1) % speeds.length;
+                simSpeed = speeds[spdIdx];
+                document.getElementById('speed-text').textContent = simSpeed.toFixed(1) + 'x Hız';
+            });
+
+            document.getElementById('btn-sound').addEventListener('click', () => {
+                soundEnabled = !soundEnabled;
+                document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+                if (soundEnabled) ensureAudio();
+            });
+
+            // Tarayıcı ses politikası gereği ilk kullanıcı etkileşiminde AudioContext'i hazırla
+            window.addEventListener('pointerdown', () => { if (soundEnabled) ensureAudio(); }, { once: true });
+
+            document.getElementById('btn-hud-toggle').addEventListener('click', toggleHUD);
+            document.getElementById('btn-help').addEventListener('click', () => document.getElementById('help-modal').classList.remove('hidden'));
+            document.getElementById('btn-close-help').addEventListener('click', () => document.getElementById('help-modal').classList.add('hidden'));
+
+            // Klavye kısayolları
+            window.addEventListener('keydown', (e) => {
+                if (e.target && e.target.tagName === 'INPUT') return;
+                if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+                else if (e.key.toLowerCase() === 'c') cycleCamera();
+                else if (e.key.toLowerCase() === 'h') toggleHUD();
+                else if (e.key >= '1' && e.key <= '6') {
+                    const idx = parseInt(e.key, 10) - 1;
+                    const team = getPlayerRiders();
+                    if (team[idx]) selectCyclist(team[idx]);
+                }
+            });
+
+            // Fare & Dokunmatik Kamera Döndürme + 3D Tıklayarak Seçim
+            const dom = renderer.domElement;
+            const onDown = (x, y) => {
+                isDragging = true;
+                lastPointerX = x; lastPointerY = y;
+                pointerDownX = x; pointerDownY = y;
+            };
+            const onMove = (x, y) => {
+                if (!isDragging) return;
+                userYawOffset -= (x - lastPointerX) * 0.006;
+                userPitchOffset = clamp(userPitchOffset + (y - lastPointerY) * 0.004, -0.35, 0.45);
+                lastPointerX = x; lastPointerY = y;
+            };
+            const onUp = (x, y) => {
+                if (!isDragging) return;
+                isDragging = false;
+                if (Math.hypot(x - pointerDownX, y - pointerDownY) < 6) {
+                    pickCyclistAt(x, y);
+                }
+            };
+
+            dom.addEventListener('mousedown', e => onDown(e.clientX, e.clientY));
+            window.addEventListener('mousemove', e => onMove(e.clientX, e.clientY));
+            window.addEventListener('mouseup', e => onUp(e.clientX, e.clientY));
+
+            dom.addEventListener('touchstart', e => {
+                if (e.touches.length === 1) onDown(e.touches[0].clientX, e.touches[0].clientY);
+            }, { passive: true });
+            dom.addEventListener('touchmove', e => {
+                if (e.touches.length === 1) onMove(e.touches[0].clientX, e.touches[0].clientY);
+            }, { passive: true });
+            dom.addEventListener('touchend', e => {
+                if (e.changedTouches.length === 1) onUp(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+            });
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        function pickCyclistAt(clientX, clientY) {
+            mouseNDC.x = (clientX / window.innerWidth) * 2 - 1;
+            mouseNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouseNDC, camera);
+            const roots = cyclists.map(c => c.root);
+            const hits = raycaster.intersectObjects(roots, true);
+            if (hits.length > 0) {
+                let obj = hits[0].object;
+                while (obj && !obj.userData.cyclist) obj = obj.parent;
+                if (obj && obj.userData.cyclist) {
+                    selectCyclist(obj.userData.cyclist);
+                }
+            }
+        }
+
+        function togglePause() {
+            isPaused = !isPaused;
+            document.getElementById('pause-icon').textContent = isPaused ? '▶' : '⏸';
+            document.getElementById('pause-text').textContent = isPaused ? 'Devam' : 'Duraklat';
+        }
+
+        function cycleCamera() {
+            camModeIdx = (camModeIdx + 1) % CAM_MODES.length;
+            userYawOffset = 0;
+            userPitchOffset = 0;
+            document.getElementById('cam-text').textContent = CAM_MODES[camModeIdx];
+        }
+
+        function toggleHUD() {
+            document.body.classList.toggle('hud-hidden');
+            const hidden = document.body.classList.contains('hud-hidden');
+            document.getElementById('hud-toggle-icon').textContent = hidden ? '🙈' : '👁️';
+        }
+
+        // ===================== SAHNE KURULUMU & ANA DÖNGÜ =====================
+        function initScene() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87ceeb);
+            scene.fog = new THREE.Fog(0x9bd7f0, 120, 420);
+
+            camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 600);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            // Işıklandırma
+            const hemi = new THREE.HemisphereLight(0xdbeafe, 0x3f6212, 0.72);
+            scene.add(hemi);
+
+            sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+            sunLight.position.set(45, 80, 35);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            sunLight.shadow.camera.near = 10;
+            sunLight.shadow.camera.far = 220;
+            const d = 65;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+            sunLight.shadow.bias = -0.0005;
+            scene.add(sunLight);
+            scene.add(sunLight.target);
+
+            buildRoadSpline();
+            buildWorld();
+            spawnRaceEntities();
+            bindEvents();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const now = performance.now();
+            const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+            lastFrameTime = now;
+
+            updateSimulation(dt);
+            updateCamera(dt);
+
+            uiAccumulator += dt;
+            if (uiAccumulator >= 0.08) {
+                uiAccumulator = 0;
+                updateHUD();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            try {
+                initScene();
+                lastFrameTime = performance.now();
+                animate();
+            } catch (err) {
+                console.error(err);
+                const box = document.getElementById('error-box');
+                const msg = document.getElementById('error-msg');
+                if (box && msg) {
+                    msg.textContent = err.message || String(err);
+                    box.classList.remove('hidden');
+                }
+            }
+        };
+    })();
+    </script>
+</body>
+</html>
