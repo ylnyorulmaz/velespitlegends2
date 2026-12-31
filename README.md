@@ -90,7 +90,8 @@ src/main.ts             Sahne kurulumu, ana döngü, hata kutusu
 src/styles.css          HUD stilleri
 src/data/               Sabitler, 10 stat, 3 takım / 18 sürücü
 src/state/gameState.ts  Paylaşılan yarış ve sahne durumu
-src/engine/             Yol örnekleme, telsiz emirleri, fizik, rakip AI
+src/engine/             Yol örnekleme, telsiz emirleri, fizik
+src/ai/                 Rakip takım sportif direktörü
 src/scene/              Dokular, dünya, IK, Cyclist, takım arabası, kamera
 src/ui/                 Roster, HUD, minimap, olay bağlama
 src/audio/              Prosedürel möö sesi

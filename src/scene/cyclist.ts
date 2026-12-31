@@ -25,6 +25,10 @@ export class Cyclist {
     bidonPhase: string;
     bidonTarget: Cyclist | null;
     plannedAttackKm: number | null;
+    aiDecisionCooldown: number;
+    breakawayRole: 'pull' | 'sit_on' | null;
+    markTarget: Cyclist | null;
+    trainLane: number | null;
     greenStamina: number;
     yellowEffort: number;
     redExplosive: number;
@@ -84,6 +88,10 @@ export class Cyclist {
         this.bidonPhase = 'none';
         this.bidonTarget = null;
         this.plannedAttackKm = null;
+        this.aiDecisionCooldown = 0;
+        this.breakawayRole = null;
+        this.markTarget = null;
+        this.trainLane = null;
 
         this.greenStamina = 100;
         this.yellowEffort = 100;

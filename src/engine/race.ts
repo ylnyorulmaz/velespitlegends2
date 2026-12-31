@@ -4,6 +4,7 @@ import { Cyclist } from '../scene/cyclist';
 import { createTeamCar } from '../scene/teamCar';
 import { buildRosterDOM, selectCyclist } from '../ui/hud';
 import { showRadioToast } from './orders';
+import { resetTeamAI } from '../ai/teamAI';
 
 // ===================== YARIŞ BAŞLATMA / SIFIRLAMA =====================
 export function spawnRaceEntities(): void {
@@ -21,6 +22,7 @@ export function spawnRaceEntities(): void {
     gameState.playerEchelonActive = false;
     gameState.followTeamCar = false;
     gameState.activeCarStatus = 'Hazır';
+    resetTeamAI();
     document.getElementById('finish-modal')!.classList.add('hidden');
 
     let idx = 0;
