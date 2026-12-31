@@ -6,6 +6,7 @@ import { sampleRoad } from '../scene/road';
 import { updateLivingWorld } from '../scene/livingWorld';
 import { getPlayerRiders, getPelotonProgress, showRadioToast } from './orders';
 import { updateCommandButtonsUI, openFinishModal } from '../ui/hud';
+import { updateTeamAI } from '../ai/teamAI';
 
 // ===================== FİZİK, RÜZGAR & YAPAY ZEKA GÜNCELLEMESİ =====================
 export function updateSimulation(dt: number): void {
@@ -24,23 +25,7 @@ export function updateSimulation(dt: number): void {
     const pelotonProg = getPelotonProgress();
     const leaderProg = gameState.cyclists.reduce((m, c) => Math.max(m, c.progress), 0);
 
-    // Rakipler için basit akıllı AI
-    for (let i = 0; i < gameState.cyclists.length; i++) {
-        const c = gameState.cyclists[i];
-        if (c.team.isPlayer || c.finished) continue;
-
-        if (c.progress > 0.90 && c.role === 'Sprinter' && c.redExplosive > 25) {
-            c.order = 'attack';
-        } else if (c.progress > 0.42 && c.progress < 0.55 && c.role === 'Tırmanış' && c.yellowEffort > 45) {
-            c.order = (Math.random() < 0.015) ? 'attack' : (c.order === 'attack' ? 'attack' : 'pace');
-        } else if (c.progress > 0.10 && c.progress < 0.35 && c.role === 'Puncheur' && c.yellowEffort > 65 && Math.random() < 0.0025) {
-            c.order = 'breakaway';
-        } else if (c.yellowEffort < 22 || c.redExplosive < 15) {
-            c.order = 'conserve';
-        } else if (leaderProg - pelotonProg > 0.025 && c.role === 'Domestik' && c.yellowEffort > 40) {
-            c.order = 'chase';
-        }
-    }
+    updateTeamAI(sdt);
 
     // Planlı atak kontrolü
     for (let i = 0; i < gameState.cyclists.length; i++) {
@@ -178,35 +163,55 @@ export function updateSimulation(dt: number): void {
                 }
             }
         } else if (c.order === 'protect') {
-            const tgt = c.protectTarget || getPlayerRiders()[0];
+            const tgt = c.protectTarget
+                || gameState.cyclists.find(x => x.team === c.team && x.role === 'Lider')
+                || getPlayerRiders()[0];
             const idealProg = tgt.progress + 2.3 / WORLD_LENGTH;
             const err = (idealProg - c.progress) * WORLD_LENGTH;
             baseSpeed = tgt.speed + clamp(err * 1.4, -3.5, 3.5);
             targetLat = tgt.lateral + (crossWind > 0 ? 0.5 : -0.5);
             yellowDrain += 1.4;
+        } else if (c.order === 'mark') {
+            const tgt = c.markTarget;
+            if (!tgt || tgt.finished || c.yellowEffort < 16 || c.redExplosive < 8) {
+                c.order = 'pace';
+                c.markTarget = null;
+            } else {
+                const gap = (tgt.progress - c.progress) * WORLD_LENGTH;
+                const idealProg = tgt.progress - 1.7 / WORLD_LENGTH;
+                const err = (idealProg - c.progress) * WORLD_LENGTH;
+                baseSpeed = tgt.speed + clamp(err * 1.7, -2.4, 3.8);
+                if (gap > 8) baseSpeed += 1.1;
+                targetLat = tgt.lateral + 0.2;
+                yellowDrain += gap > 6 ? 2.1 : 1.15;
+            }
         } else if (c.order === 'train') {
-            const team = getPlayerRiders().filter(x => x.order === 'train');
+            const team = gameState.cyclists.filter(x => x.team === c.team && x.order === 'train' && !x.finished);
             const sprinter = team.find(x => x.role === 'Sprinter');
-            // Son 550m'de sprinter fırlasın
-            if (c === sprinter && c.progress > 0.89 && c.redExplosive > 12) {
+            const lane = c.team.isPlayer ? -2.2 : (c.trainLane ?? -2.2);
+            const launchAt = c.team.isPlayer ? 0.89 : 0.895;
+            // Son metrede sprinter fırlasın
+            if (c === sprinter && c.progress > launchAt && c.redExplosive > 12) {
                 c.order = 'attack';
+                c.trainLane = null;
                 showRadioToast(`🚀 SPRİNT TRENİ FİNALİ! ${c.name} sprinte fırladı!`);
             } else {
                 const leadTrain = team.find(x => x.trainSlot === 0) || c;
                 if (c.trainSlot === 0) {
                     baseSpeed += 2.1 + sTT * 0.85;
                     yellowDrain += 3.2 - sRes * 0.8;
-                    targetLat = -2.2;
+                    targetLat = lane;
                     if (c.yellowEffort < 18 && team.length > 1) {
                         // Yorulan çekici kenara çekilir
                         c.order = 'conserve';
+                        c.trainLane = null;
                         team.forEach(x => { if (x !== c && x.trainSlot > 0) x.trainSlot--; });
                     }
                 } else {
                     const idealProg = leadTrain.progress - (c.trainSlot * 2.4) / WORLD_LENGTH;
                     const err = (idealProg - c.progress) * WORLD_LENGTH;
                     baseSpeed = leadTrain.speed + clamp(err * 1.6, -3.0, 3.5);
-                    targetLat = -2.2;
+                    targetLat = lane;
                     yellowDrain += 0.55;
                 }
             }
@@ -237,12 +242,32 @@ export function updateSimulation(dt: number): void {
                 c.order = 'pace';
             }
         } else if (c.order === 'breakaway') {
-            baseSpeed += 1.55 + sTT * 0.95;
-            targetLat = -1.6 + Math.sin(gameState.raceTime * 0.4 + c.index) * 0.6;
-            // Kaçış grubunda rotasyon tasarrufu
-            const inGroup = breakawayRiders.length >= 2 && breakawayRiders.includes(c);
-            yellowDrain += (inGroup ? 1.55 : 2.35) - sRes * 0.6;
-            if (c.yellowEffort < 14) c.order = 'conserve';
+            const sitting = c.breakawayRole === 'sit_on';
+            if (sitting) {
+                const wheel = breakawayRiders
+                    .filter(o => o !== c && o.progress >= c.progress - 0.001)
+                    .sort((a, b) => a.progress - b.progress)[0];
+                if (wheel) {
+                    const idealProg = wheel.progress - 1.8 / WORLD_LENGTH;
+                    const err = (idealProg - c.progress) * WORLD_LENGTH;
+                    baseSpeed = wheel.speed + clamp(err * 1.2, -1.6, 1.4);
+                    targetLat = wheel.lateral;
+                } else {
+                    baseSpeed += 0.35;
+                    targetLat = -1.2;
+                }
+                yellowDrain += 0.55 - sRes * 0.2;
+            } else {
+                baseSpeed += 1.55 + sTT * 0.95;
+                targetLat = -1.6 + Math.sin(gameState.raceTime * 0.4 + c.index) * 0.6;
+                // Kaçış grubunda rotasyon tasarrufu
+                const inGroup = breakawayRiders.length >= 2 && breakawayRiders.includes(c);
+                yellowDrain += (inGroup ? 1.55 : 2.35) - sRes * 0.6;
+            }
+            if (c.yellowEffort < 14) {
+                c.order = 'conserve';
+                c.breakawayRole = null;
+            }
         } else if (c.order === 'chase') {
             const gap = (leaderProg - c.progress) * WORLD_LENGTH;
             if (gap > 6) {

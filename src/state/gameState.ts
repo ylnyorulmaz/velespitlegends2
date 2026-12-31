@@ -46,5 +46,7 @@ export const gameState = {
     camLookCurrent: new THREE.Vector3(0, 0, -15),
     lastFrameTime: performance.now(),
     radioTimeout: null as ReturnType<typeof setTimeout> | null,
-    uiAccumulator: 0
+    uiAccumulator: 0,
+    aiTickTimer: 0,
+    aiRadioTimer: 0
 };

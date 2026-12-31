@@ -9,8 +9,14 @@ import { getPlayerRiders, getPelotonProgress } from '../engine/orders';
 // ===================== UI, EĞİM PROFİLİ & MİNİ MAP =====================
 export const ORDER_SHORT = {
     conserve: 'PEL', pace: 'TMP', attack: 'ATK', breakaway: 'KAÇ',
-    chase: 'KOV', bidon: 'MAT', protect: 'KOR', train: 'TRN', echelon: 'EŞL'
+    chase: 'KOV', bidon: 'MAT', protect: 'KOR', train: 'TRN', echelon: 'EŞL',
+    mark: 'MRK'
 };
+
+export function orderLabel(c: Cyclist): string {
+    if (c.order === 'breakaway' && c.breakawayRole === 'sit_on') return 'BEK';
+    return (ORDER_SHORT as Record<string, string>)[c.order] || 'PEL';
+}
 
 export function buildRosterDOM(): void {
     const list = document.getElementById('roster-list');
@@ -131,7 +137,7 @@ export function updateHUD(): void {
         const bt = document.getElementById('bt-' + c.id);
         if (bt) bt.textContent = c.bottles + '🍾';
         const od = document.getElementById('od-' + c.id);
-        if (od) od.textContent = (ORDER_SHORT as Record<string, string>)[c.order] || 'PEL';
+        if (od) od.textContent = orderLabel(c);
         const warn = document.getElementById('warn-' + c.id);
         if (warn) warn.classList.toggle('hidden', !(c.greenStamina < 30 || c.yellowEffort < 20 || c.bottles === 0));
         const bg = document.getElementById('bg-' + c.id);
@@ -156,7 +162,7 @@ export function updateHUD(): void {
     const f = gameState.selectedCyclist;
     document.getElementById('focus-name')!.textContent = `${f.name} (${f.num})`;
     document.getElementById('focus-rank')!.textContent = '#' + f.rank;
-    document.getElementById('focus-status')!.textContent = `${f.team.name} • ${f.role} • ${(ORDER_SHORT as Record<string, string>)[f.order] || 'PEL'}`;
+    document.getElementById('focus-status')!.textContent = `${f.team.name} • ${f.role} • ${orderLabel(f)}`;
     document.getElementById('focus-speed')!.textContent = String(f.speedKmh);
     document.getElementById('focus-bottles')!.textContent = String(f.bottles);
 
@@ -180,7 +186,7 @@ export function updateHUD(): void {
     document.getElementById('float-rank')!.textContent = '#' + f.rank;
     document.getElementById('float-name')!.textContent = f.name;
     document.getElementById('float-speed')!.textContent = f.speedKmh + ' km/s';
-    document.getElementById('float-order')!.textContent = (ORDER_SHORT as Record<string, string>)[f.order] || 'PEL';
+    document.getElementById('float-order')!.textContent = orderLabel(f);
 
     // Sağ alt Eğim Profili & Mini Map çizimi
     drawElevationProfile(f);
