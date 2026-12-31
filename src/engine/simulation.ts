@@ -8,6 +8,7 @@ import { getPlayerRiders, getPelotonProgress, showRadioToast } from './orders';
 import { updateCommandButtonsUI, openFinishModal } from '../ui/hud';
 import { updateTeamAI } from '../ai/teamAI';
 import { awardFinishSprintPoints, gelDrainFactor, updateRaceTactics } from './tactics';
+import { startBottleHandoff } from '../scene/effects';
 
 // ===================== FİZİK, RÜZGAR & YAPAY ZEKA GÜNCELLEMESİ =====================
 export function updateSimulation(dt: number): void {
@@ -25,6 +26,8 @@ export function updateSimulation(dt: number): void {
 
     const pelotonProg = getPelotonProgress();
     const leaderProg = gameState.cyclists.reduce((m, c) => Math.max(m, c.progress), 0);
+    const packOrder = gameState.cyclists.slice().sort((a, b) => b.progress - a.progress);
+    const frontCut = packOrder[Math.max(0, Math.floor(packOrder.length * 0.30) - 1)]?.progress ?? leaderProg;
 
     updateTeamAI(sdt);
     updateRaceTactics(sdt);
@@ -96,6 +99,7 @@ export function updateSimulation(dt: number): void {
         // Önünde yakın bir sürücü var mı?
         let hasDraft = false;
         let protectedByTeammate = false;
+        let draftLeader: typeof c | null = null;
         for (let j = 0; j < gameState.cyclists.length; j++) {
             if (i === j) continue;
             const o = gameState.cyclists[j];
@@ -103,6 +107,7 @@ export function updateSimulation(dt: number): void {
             const dLat = Math.abs(o.lateral - c.lateral);
             if (dProg > 0.8 && dProg < 5.2 && dLat < 1.35) {
                 hasDraft = true;
+                draftLeader = o;
                 if (o.team === c.team && o.order === 'protect' && o.protectTarget === c) {
                     protectedByTeammate = true;
                 }
@@ -111,6 +116,8 @@ export function updateSimulation(dt: number): void {
         }
         const inEchelon = (c.order === 'echelon' && c.trainSlot > 0);
         c.windExposed = !hasDraft && !protectedByTeammate && !inEchelon;
+        c.inDraft = hasDraft || protectedByTeammate || inEchelon;
+        c.draftLeader = draftLeader;
 
         // --- HEDEF HIZ & YANAL POZİSYON ---
         let baseSpeed = 12.2 + sFlat * 1.15; // ~44-48 km/s düz yol
@@ -163,6 +170,7 @@ export function updateSimulation(dt: number): void {
                     c.order = 'conserve';
                     c.bidonPhase = 'none';
                     gameState.activeCarStatus = 'Hazır';
+                    startBottleHandoff(c, tgt);
                     showRadioToast(`💧 ${c.name}, ${tgt.name}'e matara teslim etti! (+Enerji)`);
                 }
             }
@@ -330,6 +338,18 @@ export function updateSimulation(dt: number): void {
         } else {
             // Kırmızı bar çok yavaş toparlanır
             c.redExplosive = clamp(c.redExplosive + (0.45 + sRec * 0.35) * sdt, 0, 100);
+        }
+
+        const accordion = !c.finished && (road.curvature > 0.14 || road.grade > 0.035) && (c.order === 'conserve' || c.order === 'pace');
+        if (accordion) {
+            targetLat *= 0.38;
+            if (c.progress < frontCut - 0.001) {
+                const gapAhead = (frontCut - c.progress) * WORLD_LENGTH;
+                if (gapAhead > 2.5) {
+                    baseSpeed += 1.15;
+                    yellowDrain += 1.35;
+                }
+            }
         }
 
         // Yorgunluk hız cezası
