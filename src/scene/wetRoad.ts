@@ -20,14 +20,16 @@ uniform float uRain;
 varying vec3 vWetWorld;
 float wetHash(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float wetPuddle() {
+    return smoothstep(0.58, 0.86, wetHash(floor(vWetWorld.xz * 0.28))) * uRain;
 }`)
-            .replace('#include <dithering_fragment>', `
-float puddle = smoothstep(0.58, 0.86, wetHash(floor(vWetWorld.xz * 0.28)));
-gl_FragColor.rgb += vec3(0.16, 0.18, 0.2) * puddle * uRain;
-#include <dithering_fragment>
-`);
+            .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.14, wetPuddle());`)
+            .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+reflectedLight.indirectSpecular *= 1.0 + wetPuddle() * 1.35;`);
     };
-    material.customProgramCacheKey = () => enabled ? 'pcm-r128-wet-road-v1:on' : 'pcm-r128-wet-road-v1:off';
+    material.customProgramCacheKey = () => enabled ? 'pcm-r128-wet-road-v2:on' : 'pcm-r128-wet-road-v2:off';
     material.needsUpdate = true;
 }
 
