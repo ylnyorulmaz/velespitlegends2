@@ -31,6 +31,13 @@ export function spawnRaceEntities(): void {
     gameState.activeCarStatus = 'Hazır';
     resetTeamAI();
     resetDynamicEvents();
+    gameState.flammePassed = false;
+    gameState.threeKmActive = false;
+    gameState.bottlesUsed = 0;
+    gameState.gelsUsed = 0;
+    gameState.echelonUsed = false;
+    gameState.trainUsed = false;
+    gameState.radioLog = [];
     document.getElementById('finish-modal')!.classList.add('hidden');
 
     let idx = 0;

@@ -14,6 +14,7 @@ import { applyEnvReflections, applyGraphicsQuality, buildEnvironmentMap, createS
 import { bindBriefing, openBriefing } from './ui/briefing';
 import { setStageMetrics } from './data/constants';
 import { getCourse } from './data/courses';
+import { bindBroadcast, updateBroadcast } from './ui/broadcast';
 
 function initScene(): void {
     loadGraphicsPreferences();
@@ -65,6 +66,7 @@ function initScene(): void {
     bindRiderEffects();
     bindEvents();
     bindBriefing();
+    bindBroadcast();
     bindSoundLifecycle();
     applyGraphicsQuality();
     openBriefing();
@@ -85,6 +87,7 @@ function animate(): void {
     if (gameState.uiAccumulator >= 0.08) {
         gameState.uiAccumulator = 0;
         updateHUD();
+        updateBroadcast();
     }
 
     gameState.renderer!.render(gameState.scene!, gameState.camera!);

@@ -185,6 +185,18 @@ export function buildWorld(): void {
     createArchAtProgress(INTERMEDIATE_SPRINT_PROGRESS, 'ARA SPRİNT • PUAN', '#15803d', '#ecfdf5', false);
     createArchAtProgress(KOM_PROGRESS, 'ZİRVE • KOM', '#b91c1c', '#ffffff', false);
     createArchAtProgress(0.992, 'FİNİŞ', '#0f172a', '#ffffff', true);
+    const flammeT = (STAGE_KM - 1) / STAGE_KM;
+    createArchAtProgress(flammeT, 'FLAMME ROUGE • 1 KM', '#b91c1c', '#ffffff', false);
+    const flammeRoad = sampleRoad(flammeT);
+    const flag = new THREE.Mesh(
+        new THREE.ConeGeometry(0.55, 1.1, 3),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 })
+    );
+    flag.rotation.x = Math.PI;
+    flag.position.copy(flammeRoad.pos);
+    flag.position.y += 5.4;
+    addToCourse(flag);
+    createKmSignAtProgress(Math.max(0.05, (STAGE_KM - 3) / STAGE_KM), '3 KM');
 
     for (let km = 1; km < STAGE_KM; km++) {
         createKmSignAtProgress(km / STAGE_KM, km + ' KM');

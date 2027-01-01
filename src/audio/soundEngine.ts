@@ -302,6 +302,16 @@ export function playRadio(kind: RadioKind = 'normal'): void {
     }, 55);
 }
 
+export function playFlammeBell(): void {
+    const context = sfxReady();
+    if (!context || !sfxBus) return;
+    tone(context, 880, 0.18, 'triangle', 0.06, sfxBus, 1320);
+    window.setTimeout(() => {
+        const live = sfxReady();
+        if (live && sfxBus) tone(live, 1174, 0.22, 'sine', 0.05, sfxBus);
+    }, 120);
+}
+
 export function playVictory(): void {
     const context = sfxReady();
     if (!context || !sfxBus) return;

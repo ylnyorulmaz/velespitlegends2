@@ -89,5 +89,12 @@ export const gameState = {
         roles: Record<string, 'leader' | 'protect' | 'breakaway' | 'sprint' | 'free'>;
         sectorId: string | null;
         sectorMode: 'attack' | 'tempo' | null;
-    }
+    },
+    flammePassed: false,
+    threeKmActive: false,
+    bottlesUsed: 0,
+    gelsUsed: 0,
+    echelonUsed: false,
+    trainUsed: false,
+    radioLog: [] as { km: number; text: string; at: number }[]
 };
