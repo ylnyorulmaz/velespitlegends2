@@ -10,31 +10,34 @@ import { bindEvents } from './ui/events';
 import { updateHUD } from './ui/hud';
 import { bindRiderEffects, initEffects, updateEffects } from './scene/effects';
 import { bindSoundLifecycle, updateSoundscape } from './audio/soundEngine';
+import { applyEnvReflections, applyGraphicsQuality, buildEnvironmentMap, createSkyDome, loadGraphicsPreferences, updateFpsMeter } from './scene/graphics';
 
 function initScene(): void {
+    loadGraphicsPreferences();
     gameState.scene = new THREE.Scene();
-    gameState.scene.background = new THREE.Color(0x87ceeb);
     gameState.scene.fog = new THREE.Fog(0x9bd7f0, 120, 420);
 
     gameState.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 600);
 
     gameState.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     gameState.renderer.setSize(window.innerWidth, window.innerHeight);
-    gameState.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    gameState.renderer.outputEncoding = THREE.sRGBEncoding;
+    gameState.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    gameState.renderer.toneMappingExposure = 1.05;
     gameState.renderer.shadowMap.enabled = true;
     gameState.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.getElementById('canvas-container')!.appendChild(gameState.renderer.domElement);
 
     // Işıklandırma
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x3f6212, 0.72);
+    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x3f6212, 0.58);
     gameState.hemiLight = hemi;
     gameState.scene.add(hemi);
 
-    gameState.sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+    gameState.sunLight = new THREE.DirectionalLight(0xfffbeb, 0.98);
     gameState.sunLight.position.set(45, 80, 35);
     gameState.sunLight.castShadow = true;
-    gameState.sunLight.shadow.mapSize.width = 2048;
-    gameState.sunLight.shadow.mapSize.height = 2048;
+    gameState.sunLight.shadow.mapSize.width = 1024;
+    gameState.sunLight.shadow.mapSize.height = 1024;
     gameState.sunLight.shadow.camera.near = 10;
     gameState.sunLight.shadow.camera.far = 220;
     const d = 65;
@@ -47,12 +50,17 @@ function initScene(): void {
     gameState.scene.add(gameState.sunLight.target);
 
     buildRoadSpline();
+    createSkyDome();
+    buildEnvironmentMap();
     buildWorld();
     initEffects();
     spawnRaceEntities();
+    gameState.cyclists.forEach(c => applyEnvReflections(c.root, 0.75));
+    if (gameState.teamCar) applyEnvReflections(gameState.teamCar.mesh, 0.85);
     bindRiderEffects();
     bindEvents();
     bindSoundLifecycle();
+    applyGraphicsQuality();
 }
 
 function animate(): void {
@@ -73,6 +81,7 @@ function animate(): void {
     }
 
     gameState.renderer!.render(gameState.scene!, gameState.camera!);
+    updateFpsMeter(dt);
 }
 
 function bootGame(): void {

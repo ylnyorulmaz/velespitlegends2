@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp, lerp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import { sampleRoad } from './road';
+import { updateSkyDome } from './graphics';
 
 // ===================== KAMERA & GÖLGE TAKİBİ =====================
 export function updateCamera(dt: number): void {
@@ -47,6 +48,7 @@ export function updateCamera(dt: number): void {
     gameState.camLookCurrent.lerp(desiredLook, clamp(dt * 6.5, 0, 1));
     gameState.camera!.position.copy(gameState.camPosCurrent);
     gameState.camera!.lookAt(gameState.camLookCurrent);
+    updateSkyDome();
 
     // Atak sırasında hafif FOV genişlemesi
     const targetFov = (!gameState.followTeamCar && gameState.selectedCyclist && gameState.selectedCyclist.order === 'attack') ? 54 : 46;

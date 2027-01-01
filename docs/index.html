@@ -8,13 +8,15 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <script type="module" crossorigin src="./assets/index-BvWfvlGX.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CC0soUmk.css">
+  <script type="module" crossorigin src="./assets/index-Dc0TXO71.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BahmIum5.css">
 </head>
 <body>
 
     <!-- 3D Sahne Kapsayıcısı -->
     <div id="canvas-container"></div>
+    <div id="vignette" class="pointer-events-none fixed inset-0 z-10"></div>
+    <div id="fps-meter" class="hidden pointer-events-none fixed top-3 left-3 z-30 rounded-lg bg-slate-950/70 px-2 py-1 font-mono text-[11px] font-bold text-emerald-300">FPS: -- | DC: --</div>
     <div id="photo-flash" class="pointer-events-none fixed inset-0 z-30 bg-white opacity-0"></div>
 
     <!-- 3D ÜSTÜ CANLI YÜZEN ETİKET (Seçili Bisikletçi) -->
@@ -311,13 +313,27 @@
             <button id="btn-sound" title="Doğa ve İnek Seslerini Aç/Kapa" class="btn-control px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-emerald-300 font-bold text-xs">
                 <span id="sound-icon">🔊</span>
             </button>
+            <input id="sound-volume" type="range" min="0" max="100" value="75" title="Ses seviyesi" class="w-16 accent-emerald-400" />
             <button id="btn-hud-toggle" title="Sinematik Mod: Panelleri gizle/göster (H)" class="btn-control px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 font-bold text-xs">
                 <span id="hud-toggle-icon">👁️</span>
+            </button>
+            <button id="btn-graphics" title="Grafik kalitesi" class="btn-control px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-sky-200 font-bold text-xs">
+                ⚙️
             </button>
             <button id="btn-help" title="Klavye Kısayolları ve İpuçları" class="btn-control px-2.5 py-1.5 sm:py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-300 font-extrabold text-xs">
                 ?
             </button>
         </div>
+    </div>
+
+    <div id="graphics-popover" class="hidden fixed bottom-28 left-1/2 -translate-x-1/2 z-40 glass-panel rounded-2xl p-3 w-64 text-white">
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-300 mb-2">Grafik Kalitesi</div>
+        <div class="grid grid-cols-3 gap-1.5 mb-2">
+            <button data-quality="low" class="btn-control rounded-xl bg-slate-800 px-2 py-1.5 text-[10px] font-bold">Düşük</button>
+            <button data-quality="medium" class="btn-control rounded-xl bg-slate-800 px-2 py-1.5 text-[10px] font-bold">Orta</button>
+            <button data-quality="high" class="btn-control rounded-xl bg-slate-800 px-2 py-1.5 text-[10px] font-bold">Yüksek</button>
+        </div>
+        <button id="fps-toggle" class="btn-control w-full rounded-xl bg-slate-800 px-2 py-1.5 text-[10px] font-bold text-emerald-300">FPS: Kapalı</button>
     </div>
 
     <!-- KLAVYE KISAYOLLARI MODALI -->
@@ -336,6 +352,7 @@
                 <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Kamera Döndür</span><span class="font-bold text-sky-300">Ekranı Sürükle</span></div>
                 <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Test: Lastik Patlat</span><kbd class="font-mono font-bold text-amber-300">Shift+P</kbd></div>
                 <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Test: Hava Durumu</span><kbd class="font-mono font-bold text-amber-300">Shift+W</kbd></div>
+                <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Ses seviyesi</span><span class="font-bold text-emerald-300">Alt bardaki kaydırıcı</span></div>
             </div>
             <p class="text-[11px] text-slate-400 leading-relaxed">
                 <strong class="text-emerald-300">İpucu:</strong> Yan rüzgarda <strong class="text-sky-300">Eşelon Kur</strong>, son 1 km'de ise <strong class="text-fuchsia-300">Sprint Treni</strong> ile Marco Rossi'yi öne taşı!

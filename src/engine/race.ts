@@ -7,6 +7,7 @@ import { showRadioToast } from './orders';
 import { resetTeamAI } from '../ai/teamAI';
 import { bindRiderEffects } from '../scene/effects';
 import { resetDynamicEvents } from './dynamicEvents';
+import { applyEnvReflections } from '../scene/graphics';
 
 // ===================== YARIŞ BAŞLATMA / SIFIRLAMA =====================
 export function spawnRaceEntities(): void {
@@ -48,6 +49,8 @@ export function spawnRaceEntities(): void {
     });
 
     gameState.teamCar = createTeamCar();
+    gameState.cyclists.forEach(c => applyEnvReflections(c.root, 0.75));
+    applyEnvReflections(gameState.teamCar.mesh, 0.85);
     bindRiderEffects();
     buildRosterDOM();
     selectCyclist(gameState.cyclists[0]);

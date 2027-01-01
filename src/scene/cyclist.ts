@@ -163,7 +163,7 @@ export class Cyclist {
         this.root.add(this.tiltGroup);
 
         // --- BİSİKLET MODELİ (+Z ileri) ---
-        const frameMat = new THREE.MeshStandardMaterial({ color: this.team.primary, metalness: 0.55, roughness: 0.3 });
+        const frameMat = new THREE.MeshStandardMaterial({ color: this.team.primary, metalness: 0.55, roughness: 0.3, envMapIntensity: 0.8 });
         const darkMat  = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
         const tireMat  = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
         const rimMat   = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.3 });
@@ -237,7 +237,7 @@ export class Cyclist {
         const shortMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.75 });
         const skinMat  = new THREE.MeshStandardMaterial({ color: 0xe6b89c, roughness: 0.72 });
         const shoeMat  = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
-        const helmetMat = new THREE.MeshStandardMaterial({ color: this.team.secondary, roughness: 0.35, metalness: 0.2 });
+        const helmetMat = new THREE.MeshStandardMaterial({ color: this.team.secondary, roughness: 0.35, metalness: 0.2, envMapIntensity: 0.85 });
 
         // Pelvis & Gövde
         this.pelvisGroup = new THREE.Group();

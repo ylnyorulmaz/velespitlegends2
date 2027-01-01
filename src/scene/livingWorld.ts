@@ -10,15 +10,15 @@ import { playMooSound } from '../audio/proceduralAudio';
 // ===================== KIR ÇİÇEKLERİ VE ÇALILAR =====================
 export function buildFlowersAndBushes(): void {
     const halfW = ROAD_WIDTH * 0.5;
-    const bushMat1 = new THREE.MeshStandardMaterial({ color: 0x2f6b2c, roughness: 0.9 });
-    const bushMat2 = new THREE.MeshStandardMaterial({ color: 0x458035, roughness: 0.88 });
-    const stemMat  = new THREE.MeshStandardMaterial({ color: 0x3b7a2c, roughness: 0.9 });
+    const dummy = new THREE.Object3D();
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x3b7a2c, roughness: 0.9 });
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
+    const bushColors = [new THREE.Color(0x2f6b2c), new THREE.Color(0x458035)];
+    const flowerPalette = [0xffffff, 0xfef08a, 0xef4444, 0xc084fc, 0xfb923c].map(col => new THREE.Color(col));
 
-    const flowerPalette = [0xffffff, 0xfef08a, 0xef4444, 0xc084fc, 0xfb923c];
-    const flowerMats = flowerPalette.map(col => new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 }));
-
-    // Çalı ve eğrelti otu kümeleri
-    const bushGeo = new THREE.DodecahedronGeometry(0.65, 1);
+    const bushMatrices: THREE.Matrix4[] = [];
+    const bushTints: THREE.Color[] = [];
     for (let i = 0; i < 165; i++) {
         const t = 0.015 + Math.random() * 0.97;
         const s = sampleRoad(t);
@@ -26,25 +26,39 @@ export function buildFlowersAndBushes(): void {
         const dist = halfW + 1.8 + Math.random() * 22;
         const pos = s.pos.clone().addScaledVector(s.right, side * dist);
         pos.y = getTerrainY(s, pos.x, pos.z, dist);
-
-        const bush = new THREE.Group();
         const blobs = 2 + Math.floor(Math.random() * 3);
         for (let b = 0; b < blobs; b++) {
-            const m = new THREE.Mesh(bushGeo, b % 2 === 0 ? bushMat1 : bushMat2);
             const sc = 0.55 + Math.random() * 0.7;
-            m.scale.set(sc * 1.25, sc * 0.75, sc * 1.15);
-            m.position.set((Math.random() - 0.5) * 0.9, sc * 0.32, (Math.random() - 0.5) * 0.9);
-            m.castShadow = true;
-            m.receiveShadow = true;
-            bush.add(m);
+            dummy.position.set(
+                pos.x + (Math.random() - 0.5) * 0.9,
+                pos.y + sc * 0.32,
+                pos.z + (Math.random() - 0.5) * 0.9
+            );
+            dummy.rotation.set(0, Math.random() * Math.PI, 0);
+            dummy.scale.set(sc * 1.25, sc * 0.75, sc * 1.15);
+            dummy.updateMatrix();
+            bushMatrices.push(dummy.matrix.clone());
+            bushTints.push(bushColors[b % 2]);
         }
-        bush.position.copy(pos);
-        gameState.scene!.add(bush);
     }
 
-    // Kır çiçeği öbekleri (papatya, gelincik, lavanta, sarı çiçekler)
-    const petalGeo = new THREE.SphereGeometry(0.11, 6, 5);
-    const stalkGeo = new THREE.CylinderGeometry(0.018, 0.024, 0.35, 5);
+    const bushMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.65, 0), bushMat, bushMatrices.length);
+    bushMatrices.forEach((matrix, i) => {
+        bushMesh.setMatrixAt(i, matrix);
+        bushMesh.setColorAt(i, bushTints[i]);
+    });
+    bushMesh.castShadow = true;
+    bushMesh.receiveShadow = true;
+    bushMesh.frustumCulled = false;
+    bushMesh.instanceMatrix.needsUpdate = true;
+    if (bushMesh.instanceColor) bushMesh.instanceColor.needsUpdate = true;
+    gameState.bushMesh = bushMesh;
+    gameState.bushFullCount = bushMatrices.length;
+    gameState.scene!.add(bushMesh);
+
+    const stemMatrices: THREE.Matrix4[] = [];
+    const headMatrices: THREE.Matrix4[] = [];
+    const headTints: THREE.Color[] = [];
     for (let i = 0; i < 240; i++) {
         const t = 0.01 + Math.random() * 0.98;
         const s = sampleRoad(t);
@@ -52,25 +66,50 @@ export function buildFlowersAndBushes(): void {
         const dist = halfW + 1.0 + Math.random() * 14;
         const pos = s.pos.clone().addScaledVector(s.right, side * dist);
         pos.y = getTerrainY(s, pos.x, pos.z, dist);
-
-        const patch = new THREE.Group();
-        const fMat = flowerMats[Math.floor(Math.random() * flowerMats.length)];
+        const tint = flowerPalette[Math.floor(Math.random() * flowerPalette.length)];
         const count = 4 + Math.floor(Math.random() * 4);
         for (let f = 0; f < count; f++) {
-            const fx = (Math.random() - 0.5) * 1.1;
-            const fz = (Math.random() - 0.5) * 1.1;
+            const fx = pos.x + (Math.random() - 0.5) * 1.1;
+            const fz = pos.z + (Math.random() - 0.5) * 1.1;
             const fh = 0.25 + Math.random() * 0.25;
-            const stalk = new THREE.Mesh(stalkGeo, stemMat);
-            stalk.position.set(fx, fh * 0.5, fz);
-            stalk.scale.y = fh / 0.35;
-            const head = new THREE.Mesh(petalGeo, fMat);
-            head.position.set(fx, fh + 0.04, fz);
-            head.scale.set(1.1, 0.55, 1.1);
-            patch.add(stalk, head);
+            dummy.position.set(fx, pos.y + fh * 0.5, fz);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(1, fh / 0.35, 1);
+            dummy.updateMatrix();
+            stemMatrices.push(dummy.matrix.clone());
+            dummy.position.set(fx, pos.y + fh + 0.04, fz);
+            dummy.scale.set(1.1, 0.55, 1.1);
+            dummy.updateMatrix();
+            headMatrices.push(dummy.matrix.clone());
+            headTints.push(tint);
         }
-        patch.position.copy(pos);
-        gameState.scene!.add(patch);
     }
+
+    const stemMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.018, 0.024, 0.35, 4), stemMat, stemMatrices.length);
+    const headMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 5, 4), headMat, headMatrices.length);
+    stemMatrices.forEach((matrix, i) => stemMesh.setMatrixAt(i, matrix));
+    headMatrices.forEach((matrix, i) => {
+        headMesh.setMatrixAt(i, matrix);
+        headMesh.setColorAt(i, headTints[i]);
+    });
+    stemMesh.frustumCulled = false;
+    headMesh.frustumCulled = false;
+    stemMesh.instanceMatrix.needsUpdate = true;
+    headMesh.instanceMatrix.needsUpdate = true;
+    if (headMesh.instanceColor) headMesh.instanceColor.needsUpdate = true;
+    gameState.flowerStemMesh = stemMesh;
+    gameState.flowerHeadMesh = headMesh;
+    gameState.flowerFullCount = stemMatrices.length;
+    gameState.scene!.add(stemMesh, headMesh);
+}
+
+export function applyNatureDensity(factor: number): void {
+    const bushCount = Math.max(1, Math.floor(gameState.bushFullCount * factor));
+    const flowerCount = Math.max(1, Math.floor(gameState.flowerFullCount * factor));
+    if (gameState.bushMesh) gameState.bushMesh.count = bushCount;
+    if (gameState.flowerStemMesh) gameState.flowerStemMesh.count = flowerCount;
+    if (gameState.flowerHeadMesh) gameState.flowerHeadMesh.count = flowerCount;
+    gameState.rainDensity = factor;
 }
 
 // ===================== 3D İNEKLER, BUZAĞILAR VE "MÖÖ!" TEPKİSİ =====================

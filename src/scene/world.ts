@@ -3,8 +3,9 @@ import { STAGE_KM, ROAD_WIDTH, KOM_PROGRESS, INTERMEDIATE_SPRINT_PROGRESS } from
 import { clamp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import { sampleRoad } from './road';
-import { createAsphaltTexture, createGrassTexture, createBannerTexture } from './textures';
+import { createAsphaltMaps, createGrassTexture, createBannerTexture } from './textures';
 import { buildFlowersAndBushes, buildCowsAndCalves, buildSpectators } from './livingWorld';
+import { buildRoadsideDetails } from './scenery';
 
 // ===================== DÜNYA İNŞASI (YOL, ARAZİ, AĞAÇLAR, KEMERLER) =====================
 export function getTerrainY(roadSample: { pos: THREE.Vector3 }, worldX: number, worldZ: number, distFromRoad: number): number {
@@ -45,8 +46,12 @@ export function buildWorld(): void {
     roadGeo.setIndex(indices);
     roadGeo.computeVertexNormals();
 
+    const asphalt = createAsphaltMaps();
     const roadMat = new THREE.MeshStandardMaterial({
-        map: createAsphaltTexture(),
+        map: asphalt.map,
+        roughnessMap: asphalt.roughnessMap,
+        bumpMap: asphalt.bumpMap,
+        bumpScale: 0.03,
         roughness: 0.88,
         metalness: 0.05
     });
@@ -116,6 +121,7 @@ export function buildWorld(): void {
     buildFlowersAndBushes();
     buildCowsAndCalves();
     buildSpectators();
+    buildRoadsideDetails();
 
     // 4. Start, KOM (Zirve), Finiş Kemerleri ve KM Tabelaları
     createArchAtProgress(0.015, 'START • ETAP 1', '#0f172a', '#fbbf24', false);
@@ -135,14 +141,22 @@ export function buildWorld(): void {
 export function buildTrees(): void {
     gameState.trees = [];
     const halfW = ROAD_WIDTH * 0.5;
+    const dummy = new THREE.Object3D();
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d2e, roughness: 0.92 });
-    const oakMats = [
-        new THREE.MeshStandardMaterial({ color: 0x2d6a2e, roughness: 0.85 }),
-        new THREE.MeshStandardMaterial({ color: 0x3a7d34, roughness: 0.85 }),
-        new THREE.MeshStandardMaterial({ color: 0x4c9138, roughness: 0.84 })
-    ];
+    const oakMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
     const cypressMat = new THREE.MeshStandardMaterial({ color: 0x1f4e2d, roughness: 0.88 });
-    const blobGeo = new THREE.DodecahedronGeometry(1.0, 1);
+    const oakColors = [new THREE.Color(0x2d6a2e), new THREE.Color(0x3a7d34), new THREE.Color(0x4c9138)];
+    const blobOffsets = [
+        [0, 1.4, 0, 2.1],
+        [-1.1, 0.8, 0.7, 1.45],
+        [1.1, 0.9, -0.6, 1.5],
+        [0.4, 0.7, 1.0, 1.35],
+        [-0.5, 1.9, -0.5, 1.4]
+    ];
+
+    const trunks: THREE.Matrix4[] = [];
+    const oakBlobs: { matrix: THREE.Matrix4; color: THREE.Color }[] = [];
+    const cypress: THREE.Matrix4[] = [];
 
     for (let i = 0; i < 210; i++) {
         const t = 0.01 + (i / 210) * 0.98 + (Math.random() - 0.5) * 0.004;
@@ -151,60 +165,63 @@ export function buildTrees(): void {
         const dist = halfW + 4.0 + Math.random() * 44;
         const pos = s.pos.clone().addScaledVector(s.right, side * dist);
         pos.y = getTerrainY(s, pos.x, pos.z, dist);
-
-        const tree = new THREE.Group();
         const isCypress = Math.random() < 0.30;
         const scale = 0.85 + Math.random() * 0.75;
+        const yaw = Math.random() * Math.PI * 2;
+
+        const trunkScaleY = scale * (isCypress ? 0.74 : 1);
+        dummy.position.set(pos.x, pos.y + 1.5 * trunkScaleY, pos.z);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.scale.set(scale * (isCypress ? 0.75 : 1), trunkScaleY, scale * (isCypress ? 0.75 : 1));
+        dummy.updateMatrix();
+        trunks.push(dummy.matrix.clone());
 
         if (isCypress) {
-            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.32, 2.2, 7), trunkMat);
-            trunk.position.y = 1.1;
-            trunk.castShadow = true;
-            tree.add(trunk);
-
-            const crown = new THREE.Group();
-            crown.position.y = 1.8;
-            const cone1 = new THREE.Mesh(new THREE.ConeGeometry(1.25, 6.2, 9), cypressMat);
-            cone1.position.y = 3.1;
-            cone1.castShadow = true;
-            cone1.receiveShadow = true;
-            crown.add(cone1);
-            tree.add(crown);
-            tree.userData.crown = crown;
+            dummy.position.set(pos.x, pos.y + 4.9 * scale, pos.z);
+            dummy.rotation.set(0, yaw, 0);
+            dummy.scale.set(scale, scale, scale);
+            dummy.updateMatrix();
+            cypress.push(dummy.matrix.clone());
         } else {
-            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.44, 3.0, 8), trunkMat);
-            trunk.position.y = 1.5;
-            trunk.castShadow = true;
-            tree.add(trunk);
-
-            const crown = new THREE.Group();
-            crown.position.y = 2.8;
-            const fMat = oakMats[i % oakMats.length];
-            const offsets = [
-                [0, 1.4, 0, 2.1],
-                [-1.1, 0.8, 0.7, 1.45],
-                [1.1, 0.9, -0.6, 1.5],
-                [0.4, 0.7, 1.0, 1.35],
-                [-0.5, 1.9, -0.5, 1.4]
-            ];
-            offsets.forEach(o => {
-                const b = new THREE.Mesh(blobGeo, fMat);
-                b.position.set(o[0], o[1], o[2]);
-                b.scale.set(o[3], o[3] * 0.82, o[3]);
-                b.castShadow = true;
-                b.receiveShadow = true;
-                crown.add(b);
+            const color = oakColors[i % oakColors.length];
+            blobOffsets.forEach(o => {
+                const local = new THREE.Vector3(o[0], 2.8 + o[1], o[2]).multiplyScalar(scale);
+                local.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+                dummy.position.set(pos.x + local.x, pos.y + local.y, pos.z + local.z);
+                dummy.rotation.set(0, yaw, 0);
+                dummy.scale.set(o[3] * scale, o[3] * 0.82 * scale, o[3] * scale);
+                dummy.updateMatrix();
+                oakBlobs.push({ matrix: dummy.matrix.clone(), color });
             });
-            tree.add(crown);
-            tree.userData.crown = crown;
         }
-
-        tree.userData.swayPhase = Math.random() * Math.PI * 2;
-        tree.position.copy(pos);
-        tree.scale.setScalar(scale);
-        gameState.scene!.add(tree);
-        gameState.trees.push(tree);
     }
+
+    const trunkMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.24, 0.42, 3.0, 6), trunkMat, trunks.length);
+    trunks.forEach((matrix, i) => trunkMesh.setMatrixAt(i, matrix));
+    trunkMesh.castShadow = true;
+    trunkMesh.frustumCulled = false;
+    trunkMesh.instanceMatrix.needsUpdate = true;
+
+    const oakMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1.0, 0), oakMat, oakBlobs.length);
+    oakBlobs.forEach((blob, i) => {
+        oakMesh.setMatrixAt(i, blob.matrix);
+        oakMesh.setColorAt(i, blob.color);
+    });
+    oakMesh.castShadow = true;
+    oakMesh.receiveShadow = true;
+    oakMesh.frustumCulled = false;
+    oakMesh.instanceMatrix.needsUpdate = true;
+    if (oakMesh.instanceColor) oakMesh.instanceColor.needsUpdate = true;
+
+    const cypressMesh = new THREE.InstancedMesh(new THREE.ConeGeometry(1.25, 6.2, 7), cypressMat, Math.max(1, cypress.length));
+    cypress.forEach((matrix, i) => cypressMesh.setMatrixAt(i, matrix));
+    cypressMesh.count = cypress.length;
+    cypressMesh.castShadow = true;
+    cypressMesh.receiveShadow = true;
+    cypressMesh.frustumCulled = false;
+    cypressMesh.instanceMatrix.needsUpdate = true;
+
+    gameState.scene!.add(trunkMesh, oakMesh, cypressMesh);
 }
 
 export function createArchAtProgress(t: number, text: string, bgColor: string, textColor: string, isCheckered: boolean): void {

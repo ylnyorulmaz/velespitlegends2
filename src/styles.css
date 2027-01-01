@@ -17,6 +17,9 @@ html, body {
     cursor: grab;
 }
 #canvas-container:active { cursor: grabbing; }
+#vignette {
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(8, 15, 28, 0.28) 100%);
+}
 .glass-panel {
     background: rgba(15, 23, 42, 0.78);
     backdrop-filter: blur(12px);

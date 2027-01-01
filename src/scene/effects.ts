@@ -5,6 +5,7 @@ import { applyWeatherLook } from '../engine/dynamicEvents';
 import type { Cyclist } from './cyclist';
 import { sampleRoad } from './road';
 import { playShutter } from '../audio/soundEngine';
+import { makeGlowSprite } from './graphics';
 
 const SLIP_LINES = 54;
 const CONFETTI_COUNT = 160;
@@ -202,18 +203,8 @@ export function initEffects(): void {
     rainPoints.visible = false;
     gameState.scene.add(rainPoints);
 
-    const flashCanvas = document.createElement('canvas');
-    flashCanvas.width = 32;
-    flashCanvas.height = 32;
-    const fctx = flashCanvas.getContext('2d')!;
-    fctx.fillStyle = '#ffffff';
-    fctx.beginPath();
-    fctx.arc(16, 16, 12, 0, Math.PI * 2);
-    fctx.fill();
-    const flashTex = new THREE.CanvasTexture(flashCanvas);
     for (let i = 0; i < 8; i++) {
-        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, transparent: true, opacity: 0, depthWrite: false }));
-        sprite.scale.set(1.4, 1.4, 1);
+        const sprite = makeGlowSprite('rgba(255, 255, 255, 0.95)', 2.2);
         sprite.visible = false;
         gameState.scene.add(sprite);
         flashSprites.push(sprite);
@@ -324,7 +315,9 @@ export function updateEffects(dt: number): void {
         if (raining) {
             const focus = gameState.selectedCyclist?.root.position;
             if (focus) rainPoints.position.set(focus.x, focus.y, focus.z);
-            for (let i = 0; i < rainPositions.length / 3; i++) {
+            const rainLimit = Math.max(24, Math.floor((rainPositions.length / 3) * gameState.rainDensity));
+            rainPoints.geometry.setDrawRange(0, rainLimit);
+            for (let i = 0; i < rainLimit; i++) {
                 rainPositions[i * 3 + 1] -= (8 + (i % 5)) * dt;
                 rainPositions[i * 3] += 1.6 * dt;
                 if (rainPositions[i * 3 + 1] < 0) rainPositions[i * 3 + 1] = 14;
