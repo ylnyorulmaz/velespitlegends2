@@ -68,6 +68,48 @@ export function createAsphaltTexture(): THREE.CanvasTexture {
     return createAsphaltMaps().map;
 }
 
+export function createPaveTexture(): THREE.CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#5c5348';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 16) {
+        for (let x = 0; x < 256; x += 18) {
+            const ox = (y / 16) % 2 === 0 ? 0 : 8;
+            const shade = 70 + Math.floor(Math.random() * 36);
+            ctx.fillStyle = `rgb(${shade + 18},${shade + 8},${shade})`;
+            ctx.fillRect(x + ox + 1, y + 1, 15, 13);
+        }
+    }
+    ctx.fillStyle = 'rgba(74, 102, 52, 0.55)';
+    ctx.fillRect(0, 0, 10, 256);
+    ctx.fillRect(246, 0, 10, 256);
+    const tex = wrapCanvas(c, 2, 90);
+    return tex;
+}
+
+export function createGravelTexture(): THREE.CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#d8c39a';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2800; i++) {
+        const v = 170 + Math.floor(Math.random() * 50);
+        ctx.fillStyle = `rgb(${v},${v - 18},${v - 48})`;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    }
+    ctx.strokeStyle = 'rgba(120, 96, 62, 0.28)';
+    for (let i = 0; i < 18; i++) {
+        ctx.beginPath();
+        ctx.moveTo(40 + Math.random() * 30, 0);
+        ctx.lineTo(50 + Math.random() * 40, 256);
+        ctx.stroke();
+    }
+    return wrapCanvas(c, 2, 80);
+}
+
 export function createGrassTexture(): THREE.CanvasTexture {
     const c = document.createElement('canvas');
     c.width = 512; c.height = 512;

@@ -7,6 +7,8 @@ export interface RoadSample {
     right: THREE.Vector3;
     grade: number;
     curvature: number;
+    roadWidth: number;
+    surface: 'asphalt' | 'pave' | 'gravel';
 }
 
 export interface RoadPoint {
@@ -15,6 +17,8 @@ export interface RoadPoint {
     right: THREE.Vector3;
     grade: number;
     curvature: number;
+    roadWidth: number;
+    surface: 'asphalt' | 'pave' | 'gravel';
 }
 
 export interface TeamCar {

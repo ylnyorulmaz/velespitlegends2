@@ -17,6 +17,19 @@ html, body {
     cursor: grab;
 }
 #canvas-container:active { cursor: grabbing; }
+.course-card, .sector-btn, .role-btn, [data-strategy] {
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(15, 23, 42, 0.72);
+    border-radius: 12px;
+    padding: 8px;
+    text-align: left;
+    color: white;
+}
+.course-card.selected, .sector-btn.selected, [data-strategy].selected { outline: 2px solid #fbbf24; }
+.profile-strip { display: flex; height: 8px; margin-top: 6px; overflow: hidden; border-radius: 99px; }
+.roadbook-row { display: grid; grid-template-columns: 92px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.tactic-rider { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+#briefing { padding-bottom: 18px; }
 #vignette {
     background: radial-gradient(ellipse at center, rgba(0,0,0,0) 52%, rgba(8, 15, 28, 0.28) 100%);
 }

@@ -1,15 +1,18 @@
 import * as THREE from 'three';
-import { WORLD_LENGTH, ROAD_WIDTH } from '../data/constants';
+import { WORLD_LENGTH } from '../data/constants';
 import { clamp, lerp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import type { Cow, Spectator } from '../types';
 import { sampleRoad } from './road';
-import { getTerrainY } from './world';
+import { addToCourse, getTerrainY } from './world';
 import { playMooSound } from '../audio/proceduralAudio';
+
+function sRoadHalf(t: number): number {
+    return sampleRoad(t).roadWidth * 0.5;
+}
 
 // ===================== KIR ÇİÇEKLERİ VE ÇALILAR =====================
 export function buildFlowersAndBushes(): void {
-    const halfW = ROAD_WIDTH * 0.5;
     const dummy = new THREE.Object3D();
     const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
     const stemMat = new THREE.MeshStandardMaterial({ color: 0x3b7a2c, roughness: 0.9 });
@@ -23,7 +26,7 @@ export function buildFlowersAndBushes(): void {
         const t = 0.015 + Math.random() * 0.97;
         const s = sampleRoad(t);
         const side = Math.random() < 0.5 ? -1 : 1;
-        const dist = halfW + 1.8 + Math.random() * 22;
+        const dist = sRoadHalf(t) + 1.8 + Math.random() * 22;
         const pos = s.pos.clone().addScaledVector(s.right, side * dist);
         pos.y = getTerrainY(s, pos.x, pos.z, dist);
         const blobs = 2 + Math.floor(Math.random() * 3);
@@ -54,7 +57,7 @@ export function buildFlowersAndBushes(): void {
     if (bushMesh.instanceColor) bushMesh.instanceColor.needsUpdate = true;
     gameState.bushMesh = bushMesh;
     gameState.bushFullCount = bushMatrices.length;
-    gameState.scene!.add(bushMesh);
+    addToCourse(bushMesh);
 
     const stemMatrices: THREE.Matrix4[] = [];
     const headMatrices: THREE.Matrix4[] = [];
@@ -63,7 +66,7 @@ export function buildFlowersAndBushes(): void {
         const t = 0.01 + Math.random() * 0.98;
         const s = sampleRoad(t);
         const side = Math.random() < 0.5 ? -1 : 1;
-        const dist = halfW + 1.0 + Math.random() * 14;
+        const dist = sRoadHalf(t) + 1.0 + Math.random() * 14;
         const pos = s.pos.clone().addScaledVector(s.right, side * dist);
         pos.y = getTerrainY(s, pos.x, pos.z, dist);
         const tint = flowerPalette[Math.floor(Math.random() * flowerPalette.length)];
@@ -100,7 +103,8 @@ export function buildFlowersAndBushes(): void {
     gameState.flowerStemMesh = stemMesh;
     gameState.flowerHeadMesh = headMesh;
     gameState.flowerFullCount = stemMatrices.length;
-    gameState.scene!.add(stemMesh, headMesh);
+    addToCourse(stemMesh);
+    addToCourse(headMesh);
 }
 
 export function applyNatureDensity(factor: number): void {
@@ -262,7 +266,6 @@ export function createOrganicCow(isCalf: boolean, isBrown: boolean): Cow {
 
 export function buildCowsAndCalves(): void {
     gameState.cows = [];
-    const halfW = ROAD_WIDTH * 0.5;
     // Belirli mera bölgeleri (her yere değil, doğal sürüler halinde)
     const pastures = [
         { t: 0.14, side: -1, count: 4 },
@@ -279,7 +282,7 @@ export function buildCowsAndCalves(): void {
 
             const t = clamp(p.t + (Math.random() - 0.5) * 0.025, 0.04, 0.94);
             const s = sampleRoad(t);
-            const dist = halfW + 4.8 + Math.random() * 9.5;
+            const dist = sRoadHalf(t) + 4.8 + Math.random() * 9.5;
             const pos = s.pos.clone().addScaledVector(s.right, p.side * dist);
             pos.y = getTerrainY(s, pos.x, pos.z, dist);
 
@@ -289,7 +292,7 @@ export function buildCowsAndCalves(): void {
             cow.mesh.rotation.y = toRoad + (Math.random() - 0.5) * 1.1;
             cow.progress = t;
 
-            gameState.scene!.add(cow.mesh);
+            addToCourse(cow.mesh);
             gameState.cows.push(cow);
         }
     });
@@ -390,7 +393,6 @@ export function createSpectator(isRunner: boolean): Spectator {
 
 export function buildSpectators(): void {
     gameState.spectators = [];
-    const halfW = ROAD_WIDTH * 0.5;
     // Seyirci kümeleri (her yerde değil: Start, virajlar, KOM zirvesi, son tırmanış ve Finiş)
     const zones = [
         { t: 0.035, span: 0.025, count: 14, runners: 1 },
@@ -407,7 +409,7 @@ export function buildSpectators(): void {
             const sp = createSpectator(isRunner);
             const t = clamp(z.t + (Math.random() - 0.5) * z.span, 0.015, 0.99);
             const side = (i % 2 === 0) ? -1 : 1;
-            const dist = halfW + (isRunner ? 0.65 : (1.1 + Math.random() * 2.2));
+            const dist = sRoadHalf(t) + (isRunner ? 0.65 : (1.1 + Math.random() * 2.2));
             const s = sampleRoad(t);
             const pos = s.pos.clone().addScaledVector(s.right, side * dist);
             pos.y = getTerrainY(s, pos.x, pos.z, dist);
@@ -419,7 +421,7 @@ export function buildSpectators(): void {
             sp.side = side;
             sp.latOffset = side * dist;
 
-            gameState.scene!.add(sp.mesh);
+            addToCourse(sp.mesh);
             gameState.spectators.push(sp);
         }
     });

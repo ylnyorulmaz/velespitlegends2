@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { ROAD_WIDTH, WORLD_LENGTH } from '../data/constants';
+import { WORLD_LENGTH } from '../data/constants';
+import { sampleRoad } from '../scene/road';
 import { clamp, lerp } from './math';
 import { gameState } from '../state/gameState';
 import type { Cyclist } from '../scene/cyclist';
@@ -120,7 +121,7 @@ export function applyMechanicalMotion(c: Cyclist, sdt: number): boolean {
     if (c.mechanicalState === 'puncture_stopping') {
         c.speed = lerp(c.speed, 0.4, clamp(sdt * 2.4, 0, 1));
         c.speedKmh = Math.round(c.speed * 3.55);
-        c.targetLateral = ROAD_WIDTH * 0.40;
+        c.targetLateral = sampleRoad(c.progress).roadWidth * 0.40;
         c.lateral = lerp(c.lateral, c.targetLateral, clamp(sdt * 2.2, 0, 1));
         c.progress = clamp(c.progress + (c.speed * sdt) / WORLD_LENGTH, 0, 0.999);
         if (c.speed < 1.1) c.mechanicalState = 'servicing';
@@ -129,7 +130,7 @@ export function applyMechanicalMotion(c: Cyclist, sdt: number): boolean {
 
     if (c.mechanicalState === 'servicing') {
         c.speed = 0;
-        c.targetLateral = ROAD_WIDTH * 0.40;
+        c.targetLateral = sampleRoad(c.progress).roadWidth * 0.40;
         c.lateral = lerp(c.lateral, c.targetLateral, clamp(sdt * 3, 0, 1));
         const car = gameState.teamCar;
         const carNear = !!car && Math.abs(car.progress - c.progress) * WORLD_LENGTH < 6;
@@ -234,11 +235,12 @@ export function updateDynamicEvents(sdt: number, realDt: number): void {
     const targetBlend = gameState.weather === 'clear' ? 0 : 1;
     gameState.weatherBlend = lerp(gameState.weatherBlend, targetBlend, clamp(sdt / 3.4, 0, 1));
 
-    if (!gameState.playerPunctureUsed && leader && leader.progress > 0.22 && leader.progress < 0.70 && Math.random() < 0.0018) {
+    const paveBoost = leader && sampleRoad(leader.progress).surface === 'pave' ? 1.85 : 1;
+    if (!gameState.playerPunctureUsed && leader && leader.progress > 0.22 && leader.progress < 0.70 && Math.random() < 0.0018 * paveBoost) {
         const players = getPlayerRiders().filter(c => !c.finished && c.mechanicalState === 'none');
         const pick = players.find(c => c.role === 'Lider') || players[0];
         if (pick) triggerPuncture(pick);
-    } else if (!gameState.rivalPunctureUsed && leader && leader.progress > 0.30 && leader.progress < 0.68 && Math.random() < 0.0007) {
+    } else if (!gameState.rivalPunctureUsed && leader && leader.progress > 0.30 && leader.progress < 0.68 && Math.random() < 0.0007 * paveBoost) {
         const rivals = gameState.cyclists.filter(c => !c.team.isPlayer && !c.finished && c.mechanicalState === 'none' && c.role === 'Lider');
         if (rivals[0]) triggerPuncture(rivals[0]);
     }

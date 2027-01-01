@@ -11,6 +11,35 @@
 </head>
 <body>
 
+    <div id="briefing" class="fixed inset-0 z-40 overflow-y-auto bg-slate-950/55 p-3 sm:p-5">
+        <div class="mx-auto max-w-6xl text-white">
+            <div class="mb-3">
+                <div class="text-[11px] font-black uppercase tracking-wider text-amber-300">Yarış Öncesi Brifing</div>
+                <h1 class="text-xl font-black">Parkur, Yol Kitapçığı ve Taktik Plan</h1>
+            </div>
+            <div id="course-cards" class="mb-3 grid gap-2 sm:grid-cols-2"></div>
+            <div class="grid gap-3 lg:grid-cols-2">
+                <div class="glass-panel rounded-2xl p-3">
+                    <div class="mb-2 text-[11px] font-black uppercase tracking-wider text-slate-300">Yol Kitapçığı</div>
+                    <div id="roadbook-list" class="max-h-52 overflow-y-auto custom-scroll"></div>
+                    <p id="roadbook-note" class="mt-2 text-[11px] text-sky-200"></p>
+                </div>
+                <div class="glass-panel rounded-2xl p-3">
+                    <div class="mb-2 text-[11px] font-black uppercase tracking-wider text-slate-300">Taktik Plan</div>
+                    <div class="mb-2 grid grid-cols-2 gap-1.5">
+                        <button data-strategy="protect">Lideri Koru</button>
+                        <button data-strategy="breakaway">Erken Kaçış</button>
+                        <button data-strategy="sprint">Sprinte Yatır</button>
+                        <button data-strategy="aggressive">Agresif Klasik</button>
+                    </div>
+                    <div id="tactic-riders" class="mb-2"></div>
+                    <div id="tactic-sectors"></div>
+                </div>
+            </div>
+            <button id="btn-start-race" class="btn-control sticky bottom-2 mt-3 w-full rounded-xl bg-gradient-to-r from-amber-500 to-red-600 py-2.5 text-sm font-black shadow-lg">TAKTİĞİ UYGULA VE YARIŞI BAŞLAT</button>
+        </div>
+    </div>
+
     <!-- 3D Sahne Kapsayıcısı -->
     <div id="canvas-container"></div>
     <div id="vignette" class="pointer-events-none fixed inset-0 z-10"></div>
@@ -43,8 +72,8 @@
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div class="flex items-center gap-2">
                     <span class="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 font-black text-[10px] tracking-wider">ETAP 1</span>
-                    <span class="font-extrabold text-white"><span id="hud-dist">0.00</span> <span class="text-slate-400 font-semibold">/ 5.00 km</span></span>
-                    <span class="hidden sm:inline text-[11px] text-slate-400">&bull; Kalan: <strong id="hud-rem" class="text-emerald-300">5.00 km</strong></span>
+                    <span class="font-extrabold text-white"><span id="hud-dist">0.00</span> <span id="hud-total" class="text-slate-400 font-semibold">/ 5.50 km</span></span>
+                    <span class="hidden sm:inline text-[11px] text-slate-400">&bull; Kalan: <strong id="hud-rem" class="text-emerald-300">5.50 km</strong></span>
                 </div>
 
                 <!-- Kaçış Farkı & Rüzgar Pusulası -->
@@ -284,7 +313,7 @@
         <div class="glass-panel rounded-2xl p-2 w-52 sm:w-64">
             <div class="flex items-center justify-between text-[10px] font-extrabold mb-1 px-0.5">
                 <span class="text-slate-300 uppercase tracking-wider">🗺️ Etap Haritası</span>
-                <span class="text-amber-300">5.0 KM</span>
+                <span id="map-km" class="text-amber-300">5.5 KM</span>
             </div>
             <canvas id="minimap-canvas" width="240" height="120" class="w-full h-[110px] rounded-lg bg-slate-950/65"></canvas>
         </div>
@@ -294,7 +323,7 @@
     <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[94vw] sm:w-auto">
         <div class="glass-panel rounded-2xl p-1.5 sm:p-2 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
             <button id="btn-restart" title="Yarışı sıfırdan başlat" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-xs flex items-center gap-1.5 shadow">
-                <span>🔄</span><span class="hidden sm:inline">Yeni Yarış</span>
+                <span>🔄</span><span class="hidden sm:inline">Parkur Seç</span>
             </button>
             <button id="btn-pause" title="Duraklat / Devam (Space)" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-white font-semibold text-xs flex items-center gap-1">
                 <span id="pause-icon">⏸</span><span id="pause-text">Duraklat</span>
