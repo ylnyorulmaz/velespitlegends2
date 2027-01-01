@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD_LENGTH, FINISH_PROGRESS, speedToKmh, coursePaceScale } from '../data/constants';
+import { WORLD_LENGTH, FINISH_PROGRESS, speedToKmh } from '../data/constants';
 import { sampleRoad } from '../scene/road';
 import { clamp, lerp } from './math';
 import { gameState } from '../state/gameState';
@@ -45,10 +45,10 @@ export function setWeather(next: 'clear' | 'rain' | 'heatwave'): void {
     else showRadioToast('☀️ Hava açtı.');
 }
 
-function freshestDomestique(teamId: string, except: Cyclist): Cyclist | null {
+function freshestDomestique(teamId: string, except: Cyclist, minYellow = 0): Cyclist | null {
     const list = gameState.cyclists
-        .filter(c => c.team.id === teamId && c !== except && !c.finished && c.role === 'Domestik' && c.mechanicalState === 'none')
-        .sort((a, b) => b.greenStamina - a.greenStamina);
+        .filter(c => c.team.id === teamId && c !== except && !c.finished && c.role === 'Domestik' && c.mechanicalState === 'none' && c.yellowEffort >= minYellow)
+        .sort((a, b) => b.yellowEffort - a.yellowEffort || b.greenStamina - a.greenStamina);
     return list[0] || null;
 }
 
@@ -73,6 +73,12 @@ export function triggerPuncture(rider: Cyclist, force = false): void {
         gameState.playerPunctureUsed = true;
         gameState.crisisRider = rider;
         gameState.crisisTimer = 8;
+        gameState.crisisPrevSpeed = gameState.simSpeed;
+        if (gameState.simSpeed > 1) {
+            gameState.simSpeed = 1;
+            const speedText = document.getElementById('speed-text');
+            if (speedText) speedText.textContent = '1.0x Hız';
+        }
         showCrisisCard(rider);
     } else {
         gameState.rivalPunctureUsed = true;
@@ -94,8 +100,14 @@ export function resolveCrisis(sendHelper: boolean): void {
     gameState.crisisRider = null;
     gameState.crisisTimer = 0;
     if (!rider) return;
+    if (gameState.crisisPrevSpeed > 1) {
+        gameState.simSpeed = gameState.crisisPrevSpeed;
+        const speedText = document.getElementById('speed-text');
+        if (speedText) speedText.textContent = gameState.simSpeed.toFixed(1) + 'x Hız';
+        gameState.crisisPrevSpeed = 1;
+    }
     if (sendHelper) {
-        const helper = freshestDomestique(rider.team.id, rider);
+        const helper = freshestDomestique(rider.team.id, rider, 30);
         if (helper) {
             gameState.domestiqueHelper = helper;
             helper.order = 'protect';
@@ -112,9 +124,9 @@ function showCrisisCard(rider: Cyclist): void {
     const msg = document.getElementById('crisis-msg');
     const helperBtn = document.getElementById('crisis-helper');
     if (!card || !msg || !helperBtn) return;
-    const helper = freshestDomestique(rider.team.id, rider);
+    const helper = freshestDomestique(rider.team.id, rider, 30);
     msg.textContent = `🚨 ${rider.name} LASTİK PATLATTI! Takım arabası yolda (3 sn). Destek gönderilsin mi?`;
-    helperBtn.textContent = helper ? `🤝 Domestik Gönder (${helper.name})` : '🤝 Domestik yok';
+    helperBtn.textContent = helper ? `🤝 Domestik Gönder (${helper.name})` : '🤝 Dinç domestik yok (sarı bar < 30)';
     card.classList.remove('hidden');
 }
 
@@ -135,7 +147,7 @@ export function applyMechanicalMotion(c: Cyclist, sdt: number): boolean {
         c.speedKmh = Math.round(speedToKmh(c.speed));
         c.targetLateral = sampleRoad(c.progress).roadWidth * 0.40;
         c.lateral = lerp(c.lateral, c.targetLateral, clamp(sdt * 2.2, 0, 1));
-        c.progress = clamp(c.progress + (c.speed * sdt * coursePaceScale()) / WORLD_LENGTH, 0, 0.999);
+        c.progress = clamp(c.progress + (c.speed * sdt) / WORLD_LENGTH, 0, 0.999);
         if (c.speed < 1.1) c.mechanicalState = 'servicing';
         return true;
     }
@@ -167,7 +179,7 @@ export function applyMechanicalMotion(c: Cyclist, sdt: number): boolean {
         c.speed = lerp(c.speed, 14.5 + sTT * 1.4, clamp(sdt * 2, 0, 1));
         c.targetLateral = 2.4;
         c.lateral = lerp(c.lateral, c.targetLateral, clamp(sdt * 2.4, 0, 1));
-        c.progress = clamp(c.progress + (c.speed * sdt * coursePaceScale()) / WORLD_LENGTH, 0, 0.999);
+        c.progress = clamp(c.progress + (c.speed * sdt) / WORLD_LENGTH, 0, 0.999);
         c.yellowEffort = clamp(c.yellowEffort - 1.8 * sdt, 0, 100);
         if (c.progress >= peloton - 0.004) {
             c.mechanicalState = 'none';
@@ -235,8 +247,22 @@ export function heatDrinkThreshold(): number {
 }
 
 export function updateDynamicEvents(sdt: number, realDt: number): void {
+    if (gameState.crisisRider) {
+        const state = gameState.crisisRider.mechanicalState;
+        if (state !== 'puncture_stopping' && state !== 'servicing') {
+            hideCrisisCard();
+            gameState.crisisRider = null;
+            gameState.crisisTimer = 0;
+            if (gameState.crisisPrevSpeed > 1) {
+                gameState.simSpeed = gameState.crisisPrevSpeed;
+                const speedText = document.getElementById('speed-text');
+                if (speedText) speedText.textContent = gameState.simSpeed.toFixed(1) + 'x Hız';
+                gameState.crisisPrevSpeed = 1;
+            }
+        }
+    }
     if (gameState.crisisTimer > 0) {
-        gameState.crisisTimer -= realDt;
+        gameState.crisisTimer -= sdt;
         if (gameState.crisisTimer <= 0 && gameState.crisisRider) resolveCrisis(false);
     }
 
@@ -251,12 +277,12 @@ export function updateDynamicEvents(sdt: number, realDt: number): void {
     gameState.weatherBlend = lerp(gameState.weatherBlend, targetBlend, clamp(sdt / 3.4, 0, 1));
 
     const paveBoost = leader && sampleRoad(leader.progress).surface === 'pave' ? 1.85 : 1;
-    const playerRate = 0.0055 * paveBoost;
+    const playerRate = 0.00115 * paveBoost;
     const rivalRate = 0.0022 * paveBoost;
-    if (!gameState.playerPunctureUsed && leader && leader.progress > 0.22 && leader.progress < 0.70 && Math.random() < 1 - Math.exp(-playerRate * sdt)) {
+    if (!gameState.playerPunctureUsed && leader && leader.progress > 0.16 && leader.progress < 0.82 && Math.random() < 1 - Math.exp(-playerRate * sdt)) {
         const players = getPlayerRiders().filter(c => !c.finished && c.mechanicalState === 'none');
-        const pick = players.find(c => c.role === 'Lider') || players[0];
-        if (pick) triggerPuncture(pick);
+        const pick = players[Math.floor(Math.random() * players.length)];
+        if (pick) triggerPuncture(pick, true);
     } else if (!gameState.rivalPunctureUsed && leader && leader.progress > 0.30 && leader.progress < 0.68 && Math.random() < 1 - Math.exp(-rivalRate * sdt)) {
         const rivals = gameState.cyclists.filter(c => !c.team.isPlayer && !c.finished && c.mechanicalState === 'none' && c.role === 'Lider');
         if (rivals[0]) triggerPuncture(rivals[0]);

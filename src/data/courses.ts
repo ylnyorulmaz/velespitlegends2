@@ -46,7 +46,7 @@ export const COURSES: CourseDef[] = [
         name: 'Anadolu Klasiği',
         subtitle: 'Tepelik bahar klasiği',
         distanceKm: 5.5,
-        worldLength: 1700,
+        worldLength: 5500,
         difficultyStars: 4,
         profileTag: 'Tepelik & Teknik',
         forecastWind: 'Yan rüzgar 20 km/s',
@@ -96,7 +96,7 @@ export const COURSES: CourseDef[] = [
         name: 'Trakya Pavé & Köy Klasiği',
         subtitle: 'Taşlı ve dar köy yolları',
         distanceKm: 5.5,
-        worldLength: 1700,
+        worldLength: 5500,
         difficultyStars: 5,
         profileTag: 'Taşlı & Dar Köy Yolları',
         forecastWind: 'Yan rüzgar 16 km/s',
@@ -125,8 +125,8 @@ export const COURSES: CourseDef[] = [
             { id: 'open', name: 'Açılış Asfaltı', startProgress: 0, endProgress: 0.145, surface: 'asphalt', roadWidth: 11.5, stars: 1, avgGrade: 0.3, maxGrade: 1, type: 'flat', tip: 'Taşlı sektöre kadar enerji sakla.', kmLabel: '0.0 – 0.8 km' },
             { id: 'pave3', name: 'Sektör 3: Eski Değirmen Pavé', startProgress: 0.145, endProgress: 0.255, surface: 'pave', roadWidth: 7.2, stars: 3, avgGrade: 0.6, maxGrade: 1.5, type: 'pave', tip: 'İlk eleme noktası; dar yola önde gir.', kmLabel: '0.8 – 1.4 km' },
             { id: 'sprint', name: 'Köy Meydanı Ara Sprint', startProgress: 0.32, endProgress: 0.38, surface: 'asphalt', roadWidth: 9.0, stars: 2, avgGrade: 0.2, maxGrade: 1, type: 'sprint', tip: 'Meydan sprinti kısa; konumunu erken al.', kmLabel: '1.9 km' },
-            { id: 'gravel', name: 'Sektör 2: Bağ Yolu Toprak Geçişi', startProgress: 0.436, endProgress: 0.545, surface: 'gravel', roadWidth: 6.6, stars: 4, avgGrade: 3.5, maxGrade: 4, type: 'gravel', tip: 'Tozlu ve dalgalı; İNİ statı virajda belirleyici.', kmLabel: '2.4 – 3.0 km' },
-            { id: 'pave1', name: 'Sektör 1: Çınarlı Orman Pavé', startProgress: 0.673, endProgress: 0.818, surface: 'pave', roadWidth: 6.0, stars: 5, avgGrade: 1.1, maxGrade: 2, type: 'pave', tip: 'Yarışın kilit sektörü; 300 m önce öne yerleş.', kmLabel: '3.7 – 4.5 km' },
+            { id: 'gravel', name: 'Sektör 2: Bağ Yolu Toprak Geçişi', startProgress: 0.436, endProgress: 0.545, surface: 'gravel', roadWidth: 6.6, stars: 4, avgGrade: 3.5, maxGrade: 4, type: 'gravel', tip: 'Düz ama bozuk taş ve dar şerit; rüzgara açık, İNİ statı virajda belirleyici.', kmLabel: '2.4 – 3.0 km' },
+            { id: 'pave1', name: 'Sektör 1: Çınarlı Orman Pavé', startProgress: 0.673, endProgress: 0.818, surface: 'pave', roadWidth: 6.0, stars: 5, avgGrade: 1.1, maxGrade: 2, type: 'pave', tip: 'Düz ama bozuk taş, dar şerit ve rüzgara açık; 300 m önce öne yerleş.', kmLabel: '3.7 – 4.5 km' },
             { id: 'finish', name: 'Düz Asfalt Finiş Düzlüğü', startProgress: 0.873, endProgress: 1, surface: 'asphalt', roadWidth: 11.5, stars: 2, avgGrade: 0.1, maxGrade: 1, type: 'finish', tip: 'Kalan küçük gruptan sprint.', kmLabel: '4.8 – 5.5 km' }
         ]
     }

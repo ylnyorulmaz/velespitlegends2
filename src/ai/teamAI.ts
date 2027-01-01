@@ -7,6 +7,9 @@ import { getPelotonProgress, showRadioToast } from '../engine/orders';
 
 const AI_TICK = 0.85;
 const RADIO_GAP = 9;
+const protectLockUntil = new Map<string, number>();
+const markAnnounceAt = new Map<string, number>();
+
 const TEAM_TRAIN_LANE: Record<string, number> = {
     alpler: 1.2,
     zumrut: 3.2
@@ -15,6 +18,8 @@ const TEAM_TRAIN_LANE: Record<string, number> = {
 export function resetTeamAI(): void {
     gameState.aiTickTimer = 0;
     gameState.aiRadioTimer = RADIO_GAP;
+    protectLockUntil.clear();
+    markAnnounceAt.clear();
 }
 
 function teamRiders(teamId: string): Cyclist[] {
@@ -163,6 +168,9 @@ function updateTeam(teamId: string, pelotonProg: number, leaderProg: number): vo
             c.markTarget = null;
             c.aiDecisionCooldown = 3.0;
         }
+        if (c.order === 'protect' && (c.yellowEffort < 18 || c.greenStamina < 22)) {
+            protectLockUntil.set(c.id, gameState.raceTime + 25);
+        }
     });
 
     // Final sprint: kilit kırılır
@@ -217,7 +225,11 @@ function updateTeam(teamId: string, pelotonProg: number, leaderProg: number): vo
             marker.markTarget = threat;
             marker.breakawayRole = 'relay';
             marker.aiDecisionCooldown = 2.4;
-            announce(`${marker.name}, ${threat.name}'in atağına karşılık veriyor!`);
+            const markKey = teamId + ':' + threat.id;
+            if (gameState.raceTime - (markAnnounceAt.get(markKey) || -999) >= 30) {
+                markAnnounceAt.set(markKey, gameState.raceTime);
+                announce(`${marker.name}, ${threat.name}'in atağına karşılık veriyor!`);
+            }
         }
     }
 
@@ -293,7 +305,8 @@ function updateTeam(teamId: string, pelotonProg: number, leaderProg: number): vo
                 c.order !== 'breakaway' &&
                 c.order !== 'chase' &&
                 c.yellowEffort > 30 &&
-                canRetask(c, false)
+                canRetask(c, false) &&
+                (c.yellowEffort > 55 || gameState.raceTime >= (protectLockUntil.get(c.id) || 0))
             ))[0];
             if (helper) {
                 helper.order = 'protect';

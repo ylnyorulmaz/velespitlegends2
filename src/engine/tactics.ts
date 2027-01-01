@@ -2,6 +2,7 @@ import { INTERMEDIATE_SPRINT_PROGRESS, KOM_PROGRESS, STAGE_KM, WORLD_LENGTH, met
 import { gameState } from '../state/gameState';
 import type { Cyclist } from '../scene/cyclist';
 import { getPelotonProgress, showRadioToast } from './orders';
+import { computeRaceGroups } from './raceGroups';
 import { playGelHit, playGelStart, playVictory } from '../audio/soundEngine';
 
 const INTERMEDIATE_POINTS = [10, 6, 4, 2];
@@ -10,7 +11,14 @@ const GEL_DIGEST = 16;
 const GEL_BOOST = 10;
 
 export function isInBreakaway(c: Cyclist, pelotonProg = getPelotonProgress()): boolean {
-    return !c.finished && (c.order === 'breakaway' || c.progress > pelotonProg + 0.012);
+    void pelotonProg;
+    if (c.finished) return false;
+    const groups = computeRaceGroups();
+    const pelotonIndex = groups.findIndex(group => group.label === 'PELOTON');
+    const groupIndex = groups.findIndex(group => group.riders.includes(c));
+    if (groupIndex < 0) return c.order === 'breakaway';
+    if (pelotonIndex < 0) return c.order === 'breakaway';
+    return groupIndex < pelotonIndex;
 }
 
 export function setBreakawayRole(role: 'relay' | 'sit_on'): void {

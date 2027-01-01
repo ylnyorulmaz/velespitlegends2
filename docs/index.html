@@ -8,22 +8,22 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <script type="module" crossorigin src="./assets/index-CoJfk1br.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CrtNHv6L.css">
+  <script type="module" crossorigin src="./assets/index-D9roIz9n.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BjWzI1lq.css">
 </head>
 <body>
 
     <div id="briefing" class="fixed inset-0 z-40 overflow-y-auto bg-slate-950/55 p-3 sm:p-5">
-        <div class="mx-auto max-w-6xl text-white">
-            <div class="mb-3">
+        <div class="mx-auto max-w-6xl pb-20 text-white">
+            <div class="mb-2">
                 <div class="text-[11px] font-black uppercase tracking-wider text-amber-300">Yarış Öncesi Brifing</div>
-                <h1 class="text-xl font-black">Parkur, Yol Kitapçığı ve Taktik Plan</h1>
+                <h1 class="text-lg font-black">Parkur, Yol Kitapçığı ve Taktik Plan</h1>
             </div>
-            <div id="course-cards" class="mb-3 grid gap-2 sm:grid-cols-2"></div>
+            <div id="course-cards" class="mb-2 grid gap-2 sm:grid-cols-2"></div>
             <div class="grid gap-3 lg:grid-cols-2">
                 <div class="glass-panel rounded-2xl p-3">
                     <div class="mb-2 text-[11px] font-black uppercase tracking-wider text-slate-300">Yol Kitapçığı</div>
-                    <div id="roadbook-list" class="max-h-52 overflow-y-auto custom-scroll"></div>
+                    <div id="roadbook-list" class="max-h-64 overflow-y-auto custom-scroll"></div>
                     <p id="roadbook-note" class="mt-2 text-[11px] text-sky-200"></p>
                 </div>
                 <div class="glass-panel rounded-2xl p-3">
@@ -38,7 +38,7 @@
                     <div id="tactic-sectors"></div>
                 </div>
             </div>
-            <button id="btn-start-race" class="btn-control sticky bottom-2 mt-3 w-full rounded-xl bg-gradient-to-r from-amber-500 to-red-600 py-2.5 text-sm font-black shadow-lg">TAKTİĞİ UYGULA VE YARIŞI BAŞLAT</button>
+            <button id="btn-start-race" class="btn-control sticky bottom-2 mt-2 w-full rounded-xl bg-gradient-to-r from-amber-500 to-red-600 py-2 text-sm font-black shadow-lg">TAKTİĞİ UYGULA VE YARIŞI BAŞLAT</button>
         </div>
     </div>
 
@@ -111,14 +111,14 @@
     </div>
 
     <div id="tv-groups" class="hud-element fixed top-16 left-3 z-20 w-[220px] flex flex-col gap-1"></div>
-    <div id="radio-log" class="pointer-events-none fixed top-[168px] left-1/2 -translate-x-1/2 z-20 w-[min(92vw,28rem)] flex flex-col gap-1"></div>
+    <div id="radio-log" class="pointer-events-none fixed top-[4.6rem] left-1/2 -translate-x-1/2 z-20 w-[min(70vw,22rem)] flex flex-col gap-0.5"></div>
     <div id="flamme-banner" class="hidden pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-30 rounded-lg bg-red-700/90 px-4 py-1.5 text-xs font-black tracking-wide text-white">🚩 FLAMME ROUGE — SON 1 KİLOMETRE!</div>
     <div id="three-km-badge" class="hidden pointer-events-none fixed top-16 right-3 z-20 rounded-lg bg-emerald-700/85 px-2 py-1 text-[10px] font-black text-white">🛡️ 3 KM KURALI AKTİF</div>
 
     <!-- SOL PANEL: Oyuncu Takımı Kadrosu (6 Bisikletçi) ve Telsiz Komutları -->
     <div class="hud-element fixed top-[148px] left-3 z-20 w-[252px] sm:w-[260px] max-h-[calc(100vh-230px)] overflow-y-auto custom-scroll flex flex-col gap-2 pb-2">
         <!-- Takım Kadrosu -->
-        <div class="glass-panel rounded-2xl p-2.5 text-white flex flex-col overflow-hidden">
+        <div class="glass-panel rounded-2xl p-2 text-white flex flex-col">
             <div class="flex items-center justify-between mb-1.5 px-0.5">
                 <div class="flex items-center gap-1.5">
                     <span class="w-2.5 h-2.5 rounded-full bg-red-500 shadow"></span>
@@ -126,7 +126,7 @@
                 </div>
                 <span class="text-[10px] font-bold text-sky-300">🚗 Stok: <span id="car-bottles">14</span>🍾</span>
             </div>
-            <div id="roster-list" class="flex flex-col gap-1 overflow-y-auto custom-scroll pr-0.5 max-h-[245px]"></div>
+            <div id="roster-list" class="flex flex-col gap-0.5 pr-0.5"></div>
         </div>
 
         <!-- Telsiz Komut Paneli -->
@@ -327,20 +327,20 @@
 
     <!-- ALT ORTA: Kamera ve Yarış Kontrol Butonları -->
     <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[94vw] sm:w-auto">
-        <div class="glass-panel rounded-2xl p-1.5 sm:p-2 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
-            <button id="btn-restart" title="Yarışı sıfırdan başlat" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-xs flex items-center gap-1.5 shadow">
-                <span>🔄</span><span class="hidden sm:inline">Parkur Seç</span>
+        <div class="glass-panel rounded-2xl p-1.5 flex flex-nowrap items-center justify-center gap-1">
+            <button id="btn-restart" title="Yarışı sıfırdan başlat" class="btn-control px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-xs flex items-center gap-1.5 shadow">
+                <span>🔄</span><span class="hidden sm:inline whitespace-nowrap">Parkur Seç</span>
             </button>
-            <button id="btn-pause" title="Duraklat / Devam (Space)" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-white font-semibold text-xs flex items-center gap-1">
+            <button id="btn-pause" title="Duraklat / Devam (Space)" class="btn-control px-2.5 py-1.5 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-white font-semibold text-xs flex items-center gap-1">
                 <span id="pause-icon">⏸</span><span id="pause-text">Duraklat</span>
             </button>
-            <button id="btn-cam" title="Kamera açısını değiştir (C)" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-sky-600/90 hover:bg-sky-500 text-white font-semibold text-xs flex items-center gap-1">
+            <button id="btn-cam" title="Kamera açısını değiştir (C)" class="btn-control px-2.5 py-1.5 rounded-xl bg-sky-600/90 hover:bg-sky-500 text-white font-semibold text-xs flex items-center gap-1">
                 <span>🎥</span><span id="cam-text">Kuş Bakışı</span>
             </button>
-            <button id="btn-car-cam" title="3D Takım Arabasına odaklan" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-red-600/85 hover:bg-red-500 text-white font-semibold text-xs flex items-center gap-1">
-                <span>🚗</span><span class="hidden sm:inline">Takım Arabası</span>
+            <button id="btn-car-cam" title="3D Takım Arabasına odaklan" class="btn-control px-2.5 py-1.5 rounded-xl bg-red-600/85 hover:bg-red-500 text-white font-semibold text-xs flex items-center gap-1">
+                <span>🚗</span><span class="hidden sm:inline whitespace-nowrap">Takım Arabası</span>
             </button>
-            <button id="btn-speed" title="Simülasyon hızını değiştir" class="btn-control px-3 py-1.5 sm:py-2 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-amber-300 font-bold text-xs">
+            <button id="btn-speed" title="Simülasyon hızını değiştir" class="btn-control px-2.5 py-1.5 rounded-xl bg-slate-700/90 hover:bg-slate-600 text-amber-300 font-bold text-xs">
                 <span id="speed-text">1.0x Hız</span>
             </button>
             <button id="btn-sound" title="Doğa ve İnek Seslerini Aç/Kapa" class="btn-control px-2.5 py-1.5 sm:py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-emerald-300 font-bold text-xs">

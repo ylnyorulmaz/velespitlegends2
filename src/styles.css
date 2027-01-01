@@ -21,14 +21,14 @@ html, body {
     border: 1px solid rgba(255,255,255,0.12);
     background: rgba(15, 23, 42, 0.72);
     border-radius: 12px;
-    padding: 8px;
+    padding: 6px;
     text-align: left;
     color: white;
 }
 .course-card.selected, .sector-btn.selected, [data-strategy].selected { outline: 2px solid #fbbf24; }
 .profile-strip { display: flex; height: 8px; margin-top: 6px; overflow: hidden; border-radius: 99px; }
-.roadbook-row { display: grid; grid-template-columns: 92px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
-.tactic-rider { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.roadbook-row { display: grid; grid-template-columns: 92px 1fr; gap: 6px; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.tactic-rider { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
 #briefing { padding-bottom: 18px; }
 .tv-group-row { display: flex; justify-content: space-between; gap: 6px; width: 100%; border-radius: 10px; background: rgba(15,23,42,0.78); border: 1px solid rgba(255,255,255,0.12); padding: 4px 8px; font-size: 10px; color: white; }
 .radio-log-row { border-radius: 8px; background: rgba(15,23,42,0.62); padding: 3px 8px; font-size: 10px; font-weight: 700; color: #fde68a; transition: opacity 0.4s ease, transform 0.25s ease; }

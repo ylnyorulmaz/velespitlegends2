@@ -25,9 +25,10 @@ export function getPelotonProgress(): number {
     return sorted[Math.floor(sorted.length * 0.45)].progress;
 }
 
-export function setupSprintTrain(sprinterHint?: Cyclist): void {
-    const team = getPlayerRiders();
+export function setupSprintTrain(sprinterHint?: Cyclist, pool?: Cyclist[]): boolean {
+    const team = pool || getPlayerRiders();
     const sprinter = sprinterHint || team.find(x => x.role === 'Sprinter') || team[0];
+    if (!sprinter || team.length < 2) return false;
     const others = team.filter(x => x !== sprinter).sort((a, b) => b.stats.flat - a.stats.flat);
     others.forEach((c, idx) => {
         c.order = 'train';
@@ -35,6 +36,7 @@ export function setupSprintTrain(sprinterHint?: Cyclist): void {
     });
     sprinter.order = 'train';
     sprinter.trainSlot = others.length;
+    return true;
 }
 
 export function issueOrder(order: string): void {
@@ -127,6 +129,12 @@ export function issueOrder(order: string): void {
         protector.protectTarget = leader;
         protector.manualOverride = true;
         showRadioToast(`🤝 ${protector.name}, lider ${leader.name}'i rüzgardan koruyor!`);
+        updateCommandButtonsUI();
+        return;
+    }
+
+    if (order === 'attack' && (r.redExplosive <= 4 || r.yellowEffort <= 6)) {
+        showRadioToast(`⚠️ ${r.name} atak için yetersiz enerji (Sarı/Kırmızı bar çok düşük)!`);
         updateCommandButtonsUI();
         return;
     }

@@ -74,7 +74,8 @@ function writeSectorGrades(course: CourseDef): void {
 
 export function buildRoadSpline(): void {
     const course = getCourse(gameState.courseId);
-    const pts = course.waypoints.map(point => new THREE.Vector3(point.x, point.y, -point.t * course.worldLength));
+    const shapeScale = course.worldLength / 1700;
+    const pts = course.waypoints.map(point => new THREE.Vector3(point.x * shapeScale, point.y * shapeScale, -point.t * course.worldLength));
     gameState.roadCurve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
     setWorldLength(gameState.roadCurve.getLength());
 

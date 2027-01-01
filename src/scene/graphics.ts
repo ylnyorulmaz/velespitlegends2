@@ -40,11 +40,12 @@ export function applyGraphicsQuality(quality: GraphicsQuality = gameState.graphi
             (sun.shadow as unknown as { map: null }).map = null;
         }
     }
-    camera.far = preset.cameraFar;
+    const span = Math.max(1, (gameState.roadCurve?.getLength() || 1700) / 1700);
+    camera.far = preset.cameraFar * span;
     camera.updateProjectionMatrix();
     if (gameState.scene?.fog instanceof THREE.Fog) {
         gameState.scene.fog.near = quality === 'low' ? 90 : 120;
-        gameState.scene.fog.far = preset.fogFar;
+        gameState.scene.fog.far = preset.fogFar * span;
     }
     applyNatureDensity(preset.density);
     syncGraphicsUi();
