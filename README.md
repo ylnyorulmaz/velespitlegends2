@@ -2,7 +2,7 @@
 
 Pro Cycling Manager 3D, Anadolu Pro takımını yönettiğin tarayıcı tabanlı bir 3D bisiklet menajerlik simülasyonudur. 3D arazi, kıvrımlı yol, organik bisikletçiler, takım arabası, doğa ve 10 statlı fizik motoru çalışma anında üretilir. Dışarıdan `.glb`, `.png` veya `.mp3` dosyası yüklenmez; görseller Three.js ve Canvas ile, sesler Web Audio API ile oluşturulur.
 
-Ürün hedefleri ve satışa giden adımlar [ROADMAP.md](ROADMAP.md) içindedir.
+Ürün hedefleri ve satışa giden adımlar [ROADMAP.md](ROADMAP.md) içindedir. Ajanlar için kurallar [AGENTS.md](AGENTS.md) ve [CLAUDE.md](CLAUDE.md) dosyalarındadır.
 
 ## Bu proje nedir ve ne değildir?
 
@@ -90,13 +90,13 @@ src/main.ts             Sahne kurulumu, ana döngü, hata kutusu
 src/styles.css          HUD stilleri
 src/data/               Sabitler, 10 stat, 3 takım / 18 sürücü
 src/state/gameState.ts  Paylaşılan yarış ve sahne durumu
-src/engine/             Yol örnekleme, telsiz emirleri, fizik
+src/engine/             Yol örnekleme, telsiz emirleri, fizik, jel, ara sprint
 src/ai/                 Rakip takım sportif direktörü
-src/scene/              Dokular, dünya, IK, Cyclist, takım arabası, kamera
+src/scene/              Dokular, dünya, IK, Cyclist, takım arabası, kamera, efektler
 src/ui/                 Roster, HUD, minimap, olay bağlama
 src/audio/              Prosedürel möö sesi
 ```
 
 Three.js **0.128.0** ile sabitlenmiştir. Tailwind ve Inter CDN üzerinden yüklenir; HUD sınıfları çalışma anında stillenir.
 
-Ana döngü sırası: `updateSimulation` → `updateCamera` → 0.08 saniyede bir `updateHUD` → `renderer.render`.
+Ana döngü sırası: `updateSimulation` → `updateEffects` → `updateCamera` → 0.08 saniyede bir `updateHUD` → `renderer.render`.
