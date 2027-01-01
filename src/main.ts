@@ -9,7 +9,7 @@ import { bindEvents } from './ui/events';
 import { updateHUD } from './ui/hud';
 import { bindRiderEffects, initEffects, updateEffects } from './scene/effects';
 import { bindSoundLifecycle, updateSoundscape } from './audio/soundEngine';
-import { applyGraphicsQuality, buildEnvironmentMap, createSkyDome, loadGraphicsPreferences, updateFpsMeter } from './scene/graphics';
+import { applyGraphicsQuality, buildEnvironmentMap, createSkyDome, loadGraphicsPreferences, noteFrameCost, updateFpsMeter } from './scene/graphics';
 import { bindBriefing, openBriefing } from './ui/briefing';
 import { setStageMetrics } from './data/constants';
 import { getCourse } from './data/courses';
@@ -19,7 +19,7 @@ import { syncRiderBatches } from './scene/riderBatch';
 function initScene(): void {
     loadGraphicsPreferences();
     gameState.scene = new THREE.Scene();
-    gameState.scene.fog = new THREE.Fog(0x9bd7f0, 120, 420);
+    gameState.scene.fog = new THREE.Fog(0xa9d4ea, 120, 420);
 
     gameState.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 1.0, 650);
 
@@ -33,11 +33,11 @@ function initScene(): void {
     document.getElementById('canvas-container')!.appendChild(gameState.renderer.domElement);
 
     // Işıklandırma
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x3f6212, 0.58);
+    const hemi = new THREE.HemisphereLight(0xe7f2ff, 0x3f6212, 0.64);
     gameState.hemiLight = hemi;
     gameState.scene.add(hemi);
 
-    gameState.sunLight = new THREE.DirectionalLight(0xfffbeb, 0.98);
+    gameState.sunLight = new THREE.DirectionalLight(0xfff4dc, 1.08);
     gameState.sunLight.position.set(45, 80, 35);
     gameState.sunLight.castShadow = true;
     gameState.sunLight.shadow.mapSize.width = 1024;
@@ -90,6 +90,7 @@ function animate(): void {
     }
 
     gameState.renderer!.render(gameState.scene!, gameState.camera!);
+    noteFrameCost(rawDt);
     updateFpsMeter(rawDt);
 }
 

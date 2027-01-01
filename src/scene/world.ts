@@ -55,6 +55,18 @@ export function clearCourseWorld(): void {
     gameState.roadMaterial = null;
 }
 
+let asphaltMaps: ReturnType<typeof createAsphaltMaps> | null = null;
+
+export function applyRoadDetail(quality: 'low' | 'medium' | 'high'): void {
+    const mat = gameState.roadMaterial;
+    if (!mat || !asphaltMaps) return;
+    const cheap = quality === 'low';
+    mat.roughnessMap = cheap ? null : asphaltMaps.roughnessMap;
+    mat.bumpMap = cheap ? null : asphaltMaps.bumpMap;
+    mat.bumpScale = cheap ? 0 : 0.03;
+    mat.needsUpdate = true;
+}
+
 function surfaceMaterial(surface: 'asphalt' | 'pave' | 'gravel'): THREE.MeshStandardMaterial {
     if (surface === 'pave') {
         return new THREE.MeshStandardMaterial({ map: createPaveTexture(), roughness: 0.92, metalness: 0.02, bumpScale: 0.05, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -62,15 +74,44 @@ function surfaceMaterial(surface: 'asphalt' | 'pave' | 'gravel'): THREE.MeshStan
     if (surface === 'gravel') {
         return new THREE.MeshStandardMaterial({ map: createGravelTexture(), roughness: 0.96, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     }
-    const asphalt = createAsphaltMaps();
+    asphaltMaps = createAsphaltMaps();
+    const cheap = gameState.graphicsQuality === 'low';
     return new THREE.MeshStandardMaterial({
-        map: asphalt.map,
-        roughnessMap: asphalt.roughnessMap,
-        bumpMap: asphalt.bumpMap,
-        bumpScale: 0.03,
+        map: asphaltMaps.map,
+        roughnessMap: cheap ? null : asphaltMaps.roughnessMap,
+        bumpMap: cheap ? null : asphaltMaps.bumpMap,
+        bumpScale: cheap ? 0 : 0.03,
         roughness: 0.88,
         metalness: 0.05
     });
+}
+
+function buildShoulders(): void {
+    const segs = 280;
+    const positions: number[] = [];
+    const indices: number[] = [];
+    for (let i = 0; i <= segs; i++) {
+        const s = sampleRoad(i / segs);
+        const halfW = s.roadWidth * 0.5;
+        const y = s.pos.y + 0.1;
+        for (const side of [-1, 1]) {
+            const inner = s.pos.clone().addScaledVector(s.right, side * halfW);
+            const outer = s.pos.clone().addScaledVector(s.right, side * (halfW + 0.55));
+            positions.push(inner.x, y, inner.z, outer.x, y - 0.02, outer.z);
+        }
+    }
+    for (let i = 0; i < segs; i++) {
+        const b = i * 4;
+        indices.push(b, b + 1, b + 4, b + 1, b + 5, b + 4);
+        indices.push(b + 2, b + 6, b + 3, b + 3, b + 6, b + 7);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x8d8474, roughness: 0.95, metalness: 0 }));
+    mesh.receiveShadow = false;
+    addToCourse(mesh);
 }
 
 function buildRoadMeshes(): void {
@@ -123,6 +164,7 @@ export function buildWorld(): void {
     gameState.courseRoot = new THREE.Group();
     gameState.scene!.add(gameState.courseRoot);
     buildRoadMeshes();
+    buildShoulders();
 
     // 2. Arazi (Yemyeşil çimen ve doğal tepecikler — +Y normal ve DoubleSide güvencesi)
     const tSegsZ = Math.round(240 * sceneryScale());
