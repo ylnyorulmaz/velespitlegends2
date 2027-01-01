@@ -1,4 +1,4 @@
-import { INTERMEDIATE_SPRINT_PROGRESS, KOM_PROGRESS, STAGE_KM, WORLD_LENGTH } from '../data/constants';
+import { INTERMEDIATE_SPRINT_PROGRESS, KOM_PROGRESS, STAGE_KM, WORLD_LENGTH, metersToProgress } from '../data/constants';
 import { gameState } from '../state/gameState';
 import type { Cyclist } from '../scene/cyclist';
 import { getPelotonProgress, showRadioToast } from './orders';
@@ -158,7 +158,7 @@ export function updateRaceTactics(sdt: number): void {
     const pelotonProg = getPelotonProgress();
     const leaderProg = gameState.cyclists.reduce((m, c) => Math.max(m, c.progress), 0);
 
-    if (!gameState.intermediateWarned && leaderProg >= INTERMEDIATE_SPRINT_PROGRESS - 300 / WORLD_LENGTH) {
+    if (!gameState.intermediateWarned && leaderProg >= INTERMEDIATE_SPRINT_PROGRESS - metersToProgress(300)) {
         gameState.intermediateWarned = true;
         showRadioToast('💚 300m sonra Ara Sprint Kapısı! Sprinterini öne çıkarabilirsin.');
     }

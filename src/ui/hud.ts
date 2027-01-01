@@ -6,6 +6,7 @@ import { clamp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import type { Cyclist } from '../scene/cyclist';
 import { sampleRoad } from '../scene/road';
+import { getCourse } from '../data/courses';
 import { getPlayerRiders, getPelotonProgress } from '../engine/orders';
 import { officialFinishTime } from '../engine/raceGroups';
 import { TEAMS } from '../data/teams';
@@ -248,7 +249,9 @@ export function drawElevationProfile(focusRider: Cyclist): void {
     const w = canvas.width, h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    const maxElev = 38;
+    let courseMaxElev = 0;
+    for (let i = 0; i <= 80; i++) courseMaxElev = Math.max(courseMaxElev, sampleRoad(i / 80).pos.y);
+    const maxElev = Math.max(12, courseMaxElev * 1.15);
     const steps = 80;
     for (let i = 0; i < steps; i++) {
         const t0 = i / steps;
@@ -283,13 +286,16 @@ export function drawElevationProfile(focusRider: Cyclist): void {
     ctx.moveTo(sprintX, 4);
     ctx.lineTo(sprintX, h);
     ctx.stroke();
-    const komX = KOM_PROGRESS * w;
-    ctx.strokeStyle = 'rgba(239,68,68,0.6)';
-    ctx.setLineDash([2, 2]);
-    ctx.beginPath();
-    ctx.moveTo(komX, 4);
-    ctx.lineTo(komX, h);
-    ctx.stroke();
+    const course = getCourse(gameState.courseId);
+    if (course.sectors.some(sector => sector.type === 'climb')) {
+        const komX = KOM_PROGRESS * w;
+        ctx.strokeStyle = 'rgba(239,68,68,0.6)';
+        ctx.setLineDash([2, 2]);
+        ctx.beginPath();
+        ctx.moveTo(komX, 4);
+        ctx.lineTo(komX, h);
+        ctx.stroke();
+    }
     ctx.setLineDash([]);
     const oneKmX = ((STAGE_KM - 1) / STAGE_KM) * w;
     ctx.fillStyle = '#ef4444';

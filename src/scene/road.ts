@@ -1,21 +1,8 @@
 import * as THREE from 'three';
-import { WORLD_LENGTH } from '../data/constants';
+import { WORLD_LENGTH, setWorldLength } from '../data/constants';
 import { DEFAULT_ROAD_WIDTH, getCourse, sectorAt, type CourseDef, type SurfaceType } from '../data/courses';
 import { clamp, lerp } from '../engine/math';
 import { gameState } from '../state/gameState';
-
-export function getElevationAtProgress(t: number): number {
-    const course = getCourse(gameState.courseId);
-    const points = course.waypoints;
-    const ct = clamp(t, 0, 1);
-    for (let i = 0; i < points.length - 1; i++) {
-        if (ct >= points[i].t && ct <= points[i + 1].t) {
-            const span = points[i + 1].t - points[i].t || 1;
-            return lerp(points[i].y, points[i + 1].y, (ct - points[i].t) / span);
-        }
-    }
-    return points[points.length - 1].y;
-}
 
 function smoothstep(x: number): number {
     const t = clamp(x, 0, 1);
@@ -40,20 +27,75 @@ function widthAt(course: CourseDef, t: number): number {
     return widthOf(t);
 }
 
+function clampRoadHeights(samples: { pos: THREE.Vector3 }[]): void {
+    const limit = 0.11;
+    for (let pass = 0; pass < 2; pass++) {
+        for (let i = 1; i < samples.length; i++) {
+            const prev = samples[i - 1].pos;
+            const pos = samples[i].pos;
+            const horiz = Math.hypot(pos.x - prev.x, pos.z - prev.z) || 0.001;
+            const maxDy = limit * horiz;
+            const dy = pos.y - prev.y;
+            if (dy > maxDy) pos.y = prev.y + maxDy;
+            else if (dy < -maxDy) pos.y = prev.y - maxDy;
+        }
+        for (let i = samples.length - 2; i >= 0; i--) {
+            const next = samples[i + 1].pos;
+            const pos = samples[i].pos;
+            const horiz = Math.hypot(next.x - pos.x, next.z - pos.z) || 0.001;
+            const maxDy = limit * horiz;
+            const dy = pos.y - next.y;
+            if (dy > maxDy) pos.y = next.y + maxDy;
+            else if (dy < -maxDy) pos.y = next.y - maxDy;
+        }
+    }
+}
+
+function writeSectorGrades(course: CourseDef): void {
+    const samples = gameState.roadSamples;
+    for (const sector of course.sectors) {
+        let sum = 0;
+        let count = 0;
+        let maxGrade = 0;
+        let minGrade = 0;
+        for (const sample of samples) {
+            if (sample.t < sector.startProgress || sample.t > sector.endProgress) continue;
+            sum += sample.grade;
+            count += 1;
+            maxGrade = Math.max(maxGrade, sample.grade);
+            minGrade = Math.min(minGrade, sample.grade);
+        }
+        const avg = count ? (sum / count) * 100 : 0;
+        sector.avgGrade = Math.round(avg * 10) / 10;
+        const extreme = Math.abs(minGrade) > Math.abs(maxGrade) ? minGrade : maxGrade;
+        sector.maxGrade = Math.round(extreme * 1000) / 10;
+    }
+}
+
 export function buildRoadSpline(): void {
     const course = getCourse(gameState.courseId);
-    const pts = course.waypoints.map(point => new THREE.Vector3(point.x, point.y, -point.t * WORLD_LENGTH));
+    const pts = course.waypoints.map(point => new THREE.Vector3(point.x, point.y, -point.t * course.worldLength));
     gameState.roadCurve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
+    setWorldLength(gameState.roadCurve.getLength());
 
     gameState.roadSamples = [];
     const N = 600;
+    const raw: { t: number; pos: THREE.Vector3 }[] = [];
     for (let i = 0; i <= N; i++) {
         const t = i / N;
-        const pos = gameState.roadCurve.getPoint(t);
-        const tan = gameState.roadCurve.getTangent(t).normalize();
+        raw.push({ t, pos: gameState.roadCurve.getPoint(t) });
+    }
+    clampRoadHeights(raw);
+
+    for (let i = 0; i <= N; i++) {
+        const t = i / N;
+        const pos = raw[i].pos;
+        const prev = raw[Math.max(0, i - 1)].pos;
+        const next = raw[Math.min(N, i + 1)].pos;
+        const tan = new THREE.Vector3().subVectors(next, prev).normalize();
         const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
         const horizLen = Math.hypot(tan.x, tan.z) || 0.001;
-        const grade = tan.y / horizLen;
+        const grade = clamp(tan.y / horizLen, -0.11, 0.11);
         const sector = sectorAt(course, t);
         gameState.roadSamples.push({
             t, pos, tan, right, grade, curvature: 0,
@@ -67,6 +109,7 @@ export function buildRoadSpline(): void {
         const dYaw = Math.hypot(next.x - prev.x, next.z - prev.z);
         gameState.roadSamples[i].curvature = dYaw * 18;
     }
+    writeSectorGrades(course);
 }
 
 export function sampleRoad(t: number) {

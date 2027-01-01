@@ -1,4 +1,4 @@
-import { STAGE_KM, WORLD_LENGTH } from '../data/constants';
+import { STAGE_KM, metersToProgress } from '../data/constants';
 import { getCourse } from '../data/courses';
 import { gameState } from '../state/gameState';
 import { getPlayerRiders, setupSprintTrain, showRadioToast } from './orders';
@@ -14,6 +14,7 @@ function resetPlanFlags(): void {
     gameState.planFlags = {
         earlyBreakawayDone: false,
         sectorLeadInDone: false,
+        sectorLeadInReleased: false,
         sectorAttackDone: false,
         autoTrainDone: false
     };
@@ -84,10 +85,17 @@ export function updateRacePlan(): void {
     }
 
     const wantsLeadIn = plan.strategy === 'aggressive' || plan.sectorMode === 'tempo';
-    if (wantsLeadIn && sector && !gameState.planFlags.sectorLeadInDone && leader.progress >= sector.startProgress - 300 / WORLD_LENGTH && leader.progress < sector.startProgress) {
+    if (wantsLeadIn && sector && !gameState.planFlags.sectorLeadInDone && leader.progress >= sector.startProgress - metersToProgress(300) && leader.progress < sector.startProgress) {
         gameState.planFlags.sectorLeadInDone = true;
         players.forEach(rider => {
             if (canPlanTouch(rider) && rider.order !== 'breakaway') rider.order = 'pace';
+        });
+    }
+
+    if (wantsLeadIn && sector && gameState.planFlags.sectorLeadInDone && !gameState.planFlags.sectorLeadInReleased && leader.progress >= sector.endProgress) {
+        gameState.planFlags.sectorLeadInReleased = true;
+        players.forEach(rider => {
+            if (canPlanTouch(rider) && rider.order === 'pace') rider.order = 'conserve';
         });
     }
 

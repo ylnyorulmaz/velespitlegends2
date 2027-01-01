@@ -153,6 +153,10 @@ export function repeatCurrentCourse(): void {
 export function openBriefing(): void {
     gameState.raceLive = false;
     gameState.isPaused = false;
+    const pauseIcon = document.getElementById('pause-icon');
+    const pauseText = document.getElementById('pause-text');
+    if (pauseIcon) pauseIcon.textContent = '⏸';
+    if (pauseText) pauseText.textContent = 'Duraklat';
     document.getElementById('briefing')?.classList.remove('hidden');
     previewCourse(selectedCourseId);
 }

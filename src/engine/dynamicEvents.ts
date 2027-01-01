@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD_LENGTH } from '../data/constants';
+import { WORLD_LENGTH, FINISH_PROGRESS, speedToKmh, coursePaceScale } from '../data/constants';
 import { sampleRoad } from '../scene/road';
 import { clamp, lerp } from './math';
 import { gameState } from '../state/gameState';
@@ -9,7 +9,6 @@ import { playPuncture, playServiceDone, playShutter } from '../audio/soundEngine
 import { markThreeKmProtection } from './raceGroups';
 import { STAGE_KM } from '../data/constants';
 
-const FINISH_PROGRESS = 0.992;
 
 export function resetDynamicEvents(): void {
     gameState.weather = 'clear';
@@ -133,10 +132,10 @@ export function applyMechanicalMotion(c: Cyclist, sdt: number): boolean {
 
     if (c.mechanicalState === 'puncture_stopping') {
         c.speed = lerp(c.speed, 0.4, clamp(sdt * 2.4, 0, 1));
-        c.speedKmh = Math.round(c.speed * 3.55);
+        c.speedKmh = Math.round(speedToKmh(c.speed));
         c.targetLateral = sampleRoad(c.progress).roadWidth * 0.40;
         c.lateral = lerp(c.lateral, c.targetLateral, clamp(sdt * 2.2, 0, 1));
-        c.progress = clamp(c.progress + (c.speed * sdt) / WORLD_LENGTH, 0, 0.999);
+        c.progress = clamp(c.progress + (c.speed * sdt * coursePaceScale()) / WORLD_LENGTH, 0, 0.999);
         if (c.speed < 1.1) c.mechanicalState = 'servicing';
         return true;
     }
@@ -168,7 +167,7 @@ export function applyMechanicalMotion(c: Cyclist, sdt: number): boolean {
         c.speed = lerp(c.speed, 14.5 + sTT * 1.4, clamp(sdt * 2, 0, 1));
         c.targetLateral = 2.4;
         c.lateral = lerp(c.lateral, c.targetLateral, clamp(sdt * 2.4, 0, 1));
-        c.progress = clamp(c.progress + (c.speed * sdt) / WORLD_LENGTH, 0, 0.999);
+        c.progress = clamp(c.progress + (c.speed * sdt * coursePaceScale()) / WORLD_LENGTH, 0, 0.999);
         c.yellowEffort = clamp(c.yellowEffort - 1.8 * sdt, 0, 100);
         if (c.progress >= peloton - 0.004) {
             c.mechanicalState = 'none';

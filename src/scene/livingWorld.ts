@@ -1,14 +1,115 @@
 import * as THREE from 'three';
-import { WORLD_LENGTH } from '../data/constants';
+import { WORLD_LENGTH, coursePaceScale } from '../data/constants';
 import { clamp, lerp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import type { Cow, Spectator } from '../types';
 import { sampleRoad } from './road';
+import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addToCourse, getTerrainY } from './world';
 import { playMooSound } from '../audio/proceduralAudio';
 
 function sRoadHalf(t: number): number {
     return sampleRoad(t).roadWidth * 0.5;
+}
+
+const spectatorParts = ['legL', 'legR', 'torso', 'head', 'cap', 'armL', 'armR', 'pole', 'flag'] as const;
+const spectatorMeshes = new Map<string, THREE.InstancedMesh>();
+const hiddenScale = new THREE.Matrix4().makeScale(0, 0, 0);
+const instanceMatrix = new THREE.Matrix4();
+
+function mergeGroupMeshes(group: THREE.Group): void {
+    const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    const meshes: THREE.Mesh[] = [];
+    group.children.forEach(child => {
+        const mesh = child as THREE.Mesh;
+        if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+        mesh.updateMatrix();
+        const geo = mesh.geometry.clone();
+        geo.applyMatrix4(mesh.matrix);
+        const list = buckets.get(mesh.material) || [];
+        list.push(geo);
+        buckets.set(mesh.material, list);
+        meshes.push(mesh);
+    });
+    meshes.forEach(mesh => group.remove(mesh));
+    buckets.forEach((geos, material) => {
+        const merged = geos.length === 1 ? geos[0] : BufferGeometryUtils.mergeBufferGeometries(geos, false);
+        if (geos.length > 1) geos.forEach(geo => geo.dispose());
+        if (!merged) return;
+        const mesh = new THREE.Mesh(merged, material);
+        mesh.castShadow = false;
+        group.add(mesh);
+    });
+}
+
+function instanceSpectators(): void {
+    spectatorMeshes.clear();
+    const count = gameState.spectators.length;
+    if (!count) return;
+    const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 });
+    const flagMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+    const geos: Record<string, THREE.BufferGeometry> = {
+        legL: new THREE.CylinderGeometry(0.075, 0.06, 0.78, 8),
+        legR: new THREE.CylinderGeometry(0.075, 0.06, 0.78, 8),
+        torso: new THREE.CylinderGeometry(0.19, 0.16, 0.62, 10),
+        head: new THREE.SphereGeometry(0.135, 10, 8),
+        cap: new THREE.SphereGeometry(0.145, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        armL: new THREE.CylinderGeometry(0.052, 0.044, 0.52, 8),
+        armR: new THREE.CylinderGeometry(0.052, 0.044, 0.52, 8),
+        pole: new THREE.CylinderGeometry(0.015, 0.015, 0.85, 6),
+        flag: new THREE.PlaneGeometry(0.42, 0.26)
+    };
+    spectatorParts.forEach(part => {
+        const mesh = new THREE.InstancedMesh(geos[part], part === 'flag' ? flagMat : white, count);
+        mesh.castShadow = false;
+        mesh.frustumCulled = false;
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        addToCourse(mesh);
+        spectatorMeshes.set(part, mesh);
+    });
+    gameState.spectators.forEach((sp, index) => {
+        sp.mesh.traverse(obj => {
+            const mesh = obj as THREE.Mesh;
+            const part = mesh.userData.part as string | undefined;
+            if (!part) return;
+            const inst = spectatorMeshes.get(part);
+            const material = mesh.material as THREE.MeshStandardMaterial;
+            if (inst && material.color) inst.setColorAt(index, material.color);
+        });
+        spectatorParts.forEach(part => {
+            const inst = spectatorMeshes.get(part);
+            if (!inst) return;
+            let found = false;
+            sp.mesh.traverse(obj => { if ((obj as THREE.Mesh).userData?.part === part) found = true; });
+            if (!found) inst.setMatrixAt(index, hiddenScale);
+        });
+    });
+    spectatorMeshes.forEach(mesh => {
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    });
+    syncSpectatorInstances();
+}
+
+function syncSpectatorInstances(): void {
+    gameState.spectators.forEach((sp, index) => {
+        sp.mesh.updateMatrixWorld(true);
+        const seen = new Set<string>();
+        sp.mesh.traverse(obj => {
+            const mesh = obj as THREE.Mesh;
+            const part = mesh.userData.part as string | undefined;
+            if (!part) return;
+            const inst = spectatorMeshes.get(part);
+            if (!inst) return;
+            instanceMatrix.copy(mesh.matrixWorld);
+            inst.setMatrixAt(index, instanceMatrix);
+            seen.add(part);
+        });
+        spectatorParts.forEach(part => {
+            if (seen.has(part)) return;
+            spectatorMeshes.get(part)?.setMatrixAt(index, hiddenScale);
+        });
+    });
+    spectatorMeshes.forEach(mesh => { mesh.instanceMatrix.needsUpdate = true; });
 }
 
 // ===================== KIR ÇİÇEKLERİ VE ÇALILAR =====================
@@ -242,6 +343,9 @@ export function createOrganicCow(isCalf: boolean, isBrown: boolean): Cow {
     }
 
     g.add(headPivot);
+    mergeGroupMeshes(g);
+    mergeGroupMeshes(headPivot);
+    mergeGroupMeshes(tailPivot);
 
     // "Möö!" konuşma balonu
     const bubble = createMooBubbleSprite(isCalf ? 'Möö! 🐮' : 'MÖÖÖ! 🐄');
@@ -319,6 +423,7 @@ export function createSpectator(isRunner: boolean): Spectator {
     const legLMesh = new THREE.Mesh(legGeo, pantsMat);
     legLMesh.position.y = -0.39;
     legLMesh.castShadow = true;
+    legLMesh.userData.part = 'legL';
     legL.add(legLMesh);
 
     const legR = new THREE.Group();
@@ -326,6 +431,7 @@ export function createSpectator(isRunner: boolean): Spectator {
     const legRMesh = new THREE.Mesh(legGeo, pantsMat);
     legRMesh.position.y = -0.39;
     legRMesh.castShadow = true;
+    legRMesh.userData.part = 'legR';
     legR.add(legRMesh);
     bodyGroup.add(legL, legR);
 
@@ -334,12 +440,14 @@ export function createSpectator(isRunner: boolean): Spectator {
     torso.position.y = 1.08;
     torso.scale.set(1.05, 1.0, 0.72);
     torso.castShadow = true;
+    torso.userData.part = 'torso';
     bodyGroup.add(torso);
 
     // Kafa & şapka
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 8), skinMat);
     head.position.y = 1.54;
     head.castShadow = true;
+    head.userData.part = 'head';
     bodyGroup.add(head);
 
     if (Math.random() < 0.45) {
@@ -348,6 +456,7 @@ export function createSpectator(isRunner: boolean): Spectator {
             new THREE.MeshStandardMaterial({ color: shirtColors[Math.floor(Math.random() * shirtColors.length)], roughness: 0.6 })
         );
         cap.position.y = 1.57;
+        cap.userData.part = 'cap';
         bodyGroup.add(cap);
     }
 
@@ -357,12 +466,14 @@ export function createSpectator(isRunner: boolean): Spectator {
     armL.position.set(-0.24, 1.32, 0);
     const armLMesh = new THREE.Mesh(armGeo, shirtMat);
     armLMesh.position.y = -0.24;
+    armLMesh.userData.part = 'armL';
     armL.add(armLMesh);
 
     const armR = new THREE.Group();
     armR.position.set(0.24, 1.32, 0);
     const armRMesh = new THREE.Mesh(armGeo, shirtMat);
     armRMesh.position.y = -0.24;
+    armRMesh.userData.part = 'armR';
     armR.add(armRMesh);
     bodyGroup.add(armL, armR);
 
@@ -371,8 +482,10 @@ export function createSpectator(isRunner: boolean): Spectator {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.85, 6), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
         pole.position.set(0, -0.5, 0.08);
         pole.rotation.x = Math.PI * 0.5;
+        pole.userData.part = 'pole';
         const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.26), new THREE.MeshBasicMaterial({ color: Math.random() < 0.5 ? 0xef4444 : 0xfbbf24, side: THREE.DoubleSide }));
         flag.position.set(0.21, -0.5, 0.36);
+        flag.userData.part = 'flag';
         armR.add(pole, flag);
     }
 
@@ -421,10 +534,10 @@ export function buildSpectators(): void {
             sp.side = side;
             sp.latOffset = side * dist;
 
-            addToCourse(sp.mesh);
             gameState.spectators.push(sp);
         }
     });
+    instanceSpectators();
 }
 
 export function updateLivingWorld(sdt: number): void {
@@ -483,7 +596,7 @@ export function updateLivingWorld(sdt: number): void {
             if (sp.runState === 'running') {
                 sp.runTimer -= sdt;
                 const runSpeed = 7.4; // Bisikletçiye eşlik etme koşu hızı
-                sp.progress = clamp(sp.progress + (runSpeed * sdt) / WORLD_LENGTH, 0.01, 0.99);
+                sp.progress = clamp(sp.progress + (runSpeed * sdt * coursePaceScale()) / WORLD_LENGTH, 0.01, 0.99);
                 const s = sampleRoad(sp.progress);
                 const pos = s.pos.clone().addScaledVector(s.right, sp.latOffset);
                 pos.y = getTerrainY(s, pos.x, pos.z, Math.abs(sp.latOffset));
@@ -527,4 +640,5 @@ export function updateLivingWorld(sdt: number): void {
             sp.armR.rotation.z = -(0.15 + clap * 0.38 * energy);
         }
     }
+    syncSpectatorInstances();
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { STAGE_KM, ROAD_WIDTH, KOM_PROGRESS, INTERMEDIATE_SPRINT_PROGRESS } from '../data/constants';
-import { getCourse } from '../data/courses';
+import { STAGE_KM, ROAD_WIDTH, KOM_PROGRESS, INTERMEDIATE_SPRINT_PROGRESS, FINISH_PROGRESS } from '../data/constants';
+import { courseHasClimb, getCourse } from '../data/courses';
 import { clamp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import { sampleRoad } from './road';
@@ -48,6 +48,7 @@ export function clearCourseWorld(): void {
     gameState.cows = [];
     gameState.spectators = [];
     gameState.windLines = [];
+    gameState.windMesh = null;
     gameState.roadMaterial = null;
 }
 
@@ -187,8 +188,10 @@ export function buildWorld(): void {
     // 4. Start, KOM (Zirve), Finiş Kemerleri ve KM Tabelaları
     createArchAtProgress(0.015, 'START • ETAP 1', '#0f172a', '#fbbf24', false);
     createArchAtProgress(INTERMEDIATE_SPRINT_PROGRESS, 'ARA SPRİNT • PUAN', '#15803d', '#ecfdf5', false);
-    createArchAtProgress(KOM_PROGRESS, 'ZİRVE • KOM', '#b91c1c', '#ffffff', false);
-    createArchAtProgress(0.992, 'FİNİŞ', '#0f172a', '#ffffff', true);
+    if (courseHasClimb(getCourse(gameState.courseId))) {
+        createArchAtProgress(KOM_PROGRESS, 'ZİRVE • KOM', '#b91c1c', '#ffffff', false);
+    }
+    createArchAtProgress(FINISH_PROGRESS, 'FİNİŞ', '#0f172a', '#ffffff', true);
     const flammeT = (STAGE_KM - 1) / STAGE_KM;
     createArchAtProgress(flammeT, 'FLAMME ROUGE • 1 KM', '#b91c1c', '#ffffff', false);
     const flammeRoad = sampleRoad(flammeT);
@@ -204,10 +207,6 @@ export function buildWorld(): void {
 
     for (let km = 1; km < STAGE_KM; km++) {
         createKmSignAtProgress(km / STAGE_KM, km + ' KM');
-    }
-    const course = getCourse(gameState.courseId);
-    if (course.id === 'trakya_pave') {
-        createArchAtProgress(KOM_PROGRESS, 'KÖY GEÇİŞİ', '#92400e', '#fef3c7', false);
     }
 
     // 5. Hafif Rüzgar Esintisi Çizgileri
@@ -305,7 +304,7 @@ export function buildTrees(): void {
 export function createArchAtProgress(t: number, text: string, bgColor: string, textColor: string, isCheckered: boolean): void {
     const s = sampleRoad(t);
     const arch = new THREE.Group();
-    const halfW = ROAD_WIDTH * 0.5 + 0.7;
+    const halfW = s.roadWidth * 0.5 + 0.7;
 
     const pillarMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.4, roughness: 0.4 });
     const pillarGeo = new THREE.CylinderGeometry(0.24, 0.28, 7.2, 10);
@@ -347,7 +346,7 @@ export function createKmSignAtProgress(t: number, label: string): void {
     board.castShadow = true;
 
     sign.add(pole, board);
-    const pos = s.pos.clone().addScaledVector(s.right, ROAD_WIDTH * 0.5 + 1.3);
+    const pos = s.pos.clone().addScaledVector(s.right, s.roadWidth * 0.5 + 1.3);
     sign.position.copy(pos);
     sign.lookAt(pos.clone().add(s.tan));
     addToCourse(sign);
@@ -362,15 +361,21 @@ export function buildWindParticles(): void {
         opacity: 0.16,
         depthWrite: false
     });
+    const windMesh = new THREE.InstancedMesh(geo, mat, 36);
+    windMesh.frustumCulled = false;
+    windMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const dummy = new THREE.Object3D();
     for (let i = 0; i < 36; i++) {
-        const m = new THREE.Mesh(geo, mat);
-        m.userData = {
-            ox: (Math.random() - 0.5) * 64,
-            oy: 1.5 + Math.random() * 10,
-            oz: (Math.random() - 0.5) * 64,
+        dummy.position.set((Math.random() - 0.5) * 64, 1.5 + Math.random() * 10, (Math.random() - 0.5) * 64);
+        dummy.updateMatrix();
+        windMesh.setMatrixAt(i, dummy.matrix);
+        windMesh.userData['w' + i] = {
+            ox: dummy.position.x,
+            oy: dummy.position.y,
+            oz: dummy.position.z,
             spd: 0.75 + Math.random() * 0.55
         };
-        addToCourse(m);
-        gameState.windLines.push(m);
     }
+    addToCourse(windMesh);
+    gameState.windMesh = windMesh;
 }

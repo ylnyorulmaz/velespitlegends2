@@ -151,8 +151,9 @@ function updateTeam(teamId: string, pelotonProg: number, leaderProg: number): vo
         leader.order = 'pace';
         leader.aiDecisionCooldown = 2.2;
     }
-    if (sampleRoad(packProg).surface === 'pave' && leader && leader.order === 'conserve') {
+    if (sampleRoad(packProg).surface === 'pave' && leader && leader.order === 'conserve' && canRetask(leader, false)) {
         leader.order = 'pace';
+        leader.aiDecisionCooldown = 2.2;
     }
 
     // Enerji biten markajı bırak
