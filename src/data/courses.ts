@@ -128,7 +128,8 @@ export function getCourse(id: string): CourseDef {
     return COURSES.find(course => course.id === id) || COURSES[0];
 }
 
-export function sectorAt(course: CourseDef, t: number): CourseSector {
-    return course.sectors.find(sector => t >= sector.startProgress && t <= sector.endProgress)
-        || course.sectors[course.sectors.length - 1];
+export const DEFAULT_ROAD_WIDTH = 11.5;
+
+export function sectorAt(course: CourseDef, t: number): CourseSector | null {
+    return course.sectors.find(sector => t >= sector.startProgress && t <= sector.endProgress) || null;
 }

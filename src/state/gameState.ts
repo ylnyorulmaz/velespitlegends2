@@ -96,5 +96,11 @@ export const gameState = {
     gelsUsed: 0,
     echelonUsed: false,
     trainUsed: false,
-    radioLog: [] as { km: number; text: string; at: number }[]
+    radioLog: [] as { km: number; text: string; at: number }[],
+    planFlags: {
+        earlyBreakawayDone: false,
+        sectorLeadInDone: false,
+        sectorAttackDone: false,
+        autoTrainDone: false
+    }
 };

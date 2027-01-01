@@ -8,13 +8,20 @@ import { resetTeamAI } from '../ai/teamAI';
 import { bindRiderEffects } from '../scene/effects';
 import { resetDynamicEvents } from './dynamicEvents';
 import { applyEnvReflections } from '../scene/graphics';
+import { disposeObject } from '../scene/world';
 
 // ===================== YARIŞ BAŞLATMA / SIFIRLAMA =====================
 export function spawnRaceEntities(): void {
     // Eski bisikletçileri temizle
-    gameState.cyclists.forEach(c => gameState.scene!.remove(c.root));
+    gameState.cyclists.forEach(c => {
+        gameState.scene!.remove(c.root);
+        disposeObject(c.root);
+    });
     gameState.cyclists = [];
-    if (gameState.teamCar) gameState.scene!.remove(gameState.teamCar.mesh);
+    if (gameState.teamCar) {
+        gameState.scene!.remove(gameState.teamCar.mesh);
+        disposeObject(gameState.teamCar.mesh);
+    }
 
     gameState.raceTime = 0;
     gameState.raceFinished = false;

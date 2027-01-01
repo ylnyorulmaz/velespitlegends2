@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WORLD_LENGTH } from '../data/constants';
-import { getCourse, sectorAt, type CourseDef, type SurfaceType } from '../data/courses';
+import { DEFAULT_ROAD_WIDTH, getCourse, sectorAt, type CourseDef, type SurfaceType } from '../data/courses';
 import { clamp, lerp } from '../engine/math';
 import { gameState } from '../state/gameState';
 
@@ -17,15 +17,27 @@ export function getElevationAtProgress(t: number): number {
     return points[points.length - 1].y;
 }
 
+function smoothstep(x: number): number {
+    const t = clamp(x, 0, 1);
+    return t * t * (3 - 2 * t);
+}
+
 function widthAt(course: CourseDef, t: number): number {
-    const sector = sectorAt(course, t);
-    const blend = 0.012;
-    const prev = course.sectors.find(item => item.endProgress <= sector.startProgress && sector.startProgress - item.endProgress < 0.02);
-    if (prev && t < sector.startProgress + blend) {
-        const f = clamp((t - (sector.startProgress - blend)) / (blend * 2), 0, 1);
-        return lerp(prev.roadWidth, sector.roadWidth, f);
+    const ramp = 0.03;
+    const widthOf = (progress: number) => sectorAt(course, progress)?.roadWidth ?? DEFAULT_ROAD_WIDTH;
+    for (const sector of course.sectors) {
+        if (t >= sector.startProgress - ramp && t <= sector.startProgress + ramp) {
+            const before = widthOf(sector.startProgress - ramp - 0.0001);
+            const f = smoothstep((t - (sector.startProgress - ramp)) / (ramp * 2));
+            return lerp(before, sector.roadWidth, f);
+        }
+        if (t >= sector.endProgress - ramp && t <= sector.endProgress + ramp) {
+            const after = widthOf(sector.endProgress + ramp + 0.0001);
+            const f = smoothstep((t - (sector.endProgress - ramp)) / (ramp * 2));
+            return lerp(sector.roadWidth, after, f);
+        }
     }
-    return sector.roadWidth;
+    return widthOf(t);
 }
 
 export function buildRoadSpline(): void {
@@ -46,7 +58,7 @@ export function buildRoadSpline(): void {
         gameState.roadSamples.push({
             t, pos, tan, right, grade, curvature: 0,
             roadWidth: widthAt(course, t),
-            surface: sector.surface
+            surface: sector?.surface ?? 'asphalt'
         });
     }
     for (let i = 1; i < N; i++) {

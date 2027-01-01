@@ -25,6 +25,18 @@ export function getPelotonProgress(): number {
     return sorted[Math.floor(sorted.length * 0.45)].progress;
 }
 
+export function setupSprintTrain(sprinterHint?: Cyclist): void {
+    const team = getPlayerRiders();
+    const sprinter = sprinterHint || team.find(x => x.role === 'Sprinter') || team[0];
+    const others = team.filter(x => x !== sprinter).sort((a, b) => b.stats.flat - a.stats.flat);
+    others.forEach((c, idx) => {
+        c.order = 'train';
+        c.trainSlot = idx;
+    });
+    sprinter.order = 'train';
+    sprinter.trainSlot = others.length;
+}
+
 export function issueOrder(order: string): void {
     if (!gameState.selectedCyclist || !gameState.selectedCyclist.team.isPlayer) {
         showRadioToast('Komut vermek için Anadolu Pro takımından bir bisikletçi seç!');
@@ -39,16 +51,14 @@ export function issueOrder(order: string): void {
             gameState.playerEchelonActive = false;
             const team = getPlayerRiders();
             const sprinter = team.find(x => x.role === 'Sprinter') || r;
-            const others = team.filter(x => x !== sprinter).sort((a, b) => b.stats.flat - a.stats.flat);
-            others.forEach((c, idx) => {
-                c.order = 'train';
-                c.trainSlot = idx;
-            });
-            sprinter.order = 'train';
-            sprinter.trainSlot = others.length;
+            setupSprintTrain(sprinter);
+            team.forEach(c => { c.manualOverride = true; });
             showRadioToast(`🚂 Sprint Treni kuruldu! ${sprinter.name} en arkada korunuyor.`);
         } else {
-            getPlayerRiders().forEach(c => { if (c.order === 'train') c.order = 'conserve'; });
+            getPlayerRiders().forEach(c => {
+                if (c.order === 'train') c.order = 'conserve';
+                c.manualOverride = true;
+            });
             showRadioToast('Sprint Treni dağıtıldı.');
         }
         updateCommandButtonsUI();
@@ -64,11 +74,15 @@ export function issueOrder(order: string): void {
                 if (c.order !== 'bidon') {
                     c.order = 'echelon';
                     c.trainSlot = idx;
+                    c.manualOverride = true;
                 }
             });
             showRadioToast('🌬️ Yan rüzgar EŞELONU kuruldu! Rakipler zorlanıyor!');
         } else {
-            getPlayerRiders().forEach(c => { if (c.order === 'echelon') c.order = 'conserve'; });
+            getPlayerRiders().forEach(c => {
+            if (c.order === 'echelon') c.order = 'conserve';
+            c.manualOverride = true;
+        });
             showRadioToast('Eşelon düzeni sonlandırıldı.');
         }
         updateCommandButtonsUI();
@@ -90,6 +104,7 @@ export function issueOrder(order: string): void {
             }
         }
         carrier.order = 'bidon';
+        carrier.manualOverride = true;
         carrier.bidonPhase = 'going';
         carrier.bidonTarget = r;
         gameState.activeCarStatus = carrier.name + ' geliyor';
@@ -110,6 +125,7 @@ export function issueOrder(order: string): void {
         }
         protector.order = 'protect';
         protector.protectTarget = leader;
+        protector.manualOverride = true;
         showRadioToast(`🤝 ${protector.name}, lider ${leader.name}'i rüzgardan koruyor!`);
         updateCommandButtonsUI();
         return;
@@ -117,6 +133,7 @@ export function issueOrder(order: string): void {
 
     // Tekil emirler (Peloton, Tempo, Atak, Kaçış, Kovala)
     r.order = order;
+    r.manualOverride = true;
     if (order === 'breakaway') r.breakawayRole = 'relay';
     else if (r.breakawayRole === 'sit_on') r.breakawayRole = 'relay';
     const labels = {

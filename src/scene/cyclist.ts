@@ -54,6 +54,7 @@ export class Cyclist {
     protected3KmRefId: string | null;
     maxSpeedKmh: number;
     breakawayKm: number;
+    manualOverride: boolean;
     mechanicalState: 'none' | 'puncture_stopping' | 'servicing' | 'chasing_back';
     serviceTimer: number;
     slipTimer: number;
@@ -137,6 +138,7 @@ export class Cyclist {
         this.protected3KmRefId = null;
         this.maxSpeedKmh = 0;
         this.breakawayKm = 0;
+        this.manualOverride = false;
         this.mechanicalState = 'none';
         this.serviceTimer = 0;
         this.slipTimer = 0;
