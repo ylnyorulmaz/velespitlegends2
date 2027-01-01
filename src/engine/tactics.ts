@@ -2,6 +2,7 @@ import { INTERMEDIATE_SPRINT_PROGRESS, KOM_PROGRESS, STAGE_KM, WORLD_LENGTH } fr
 import { gameState } from '../state/gameState';
 import type { Cyclist } from '../scene/cyclist';
 import { getPelotonProgress, showRadioToast } from './orders';
+import { playGelHit, playGelStart, playVictory } from '../audio/soundEngine';
 
 const INTERMEDIATE_POINTS = [10, 6, 4, 2];
 const FINISH_POINTS = [20, 12, 8, 4];
@@ -48,6 +49,7 @@ export function takeGel(c: Cyclist | null = gameState.selectedCyclist): void {
     }
     c.gels--;
     c.gelDigestTimer = GEL_DIGEST;
+    playGelStart();
     showRadioToast(`⚡ ${c.name} enerji jelini aldı! Etki 16 saniye içinde başlayacak.`);
 }
 
@@ -58,6 +60,7 @@ function applyGelEffect(c: Cyclist): void {
     c.gelBoostTimer = GEL_BOOST;
     c.gelDigestTimer = 0;
     if (c.team.isPlayer) {
+        playGelHit();
         showRadioToast(`🔥 ${c.name}'in enerji jeli etki etti! (+Efor & +Patlayıcı Güç)`);
     }
 }
@@ -137,6 +140,7 @@ function awardIntermediate(c: Cyclist): void {
     if (!pts) return;
     c.sprintPoints += pts;
     if (place === 0) {
+        playVictory();
         showRadioToast(`💚 ARA SPRİNT KAZANANI: ${c.name} (+${pts} Puan)!`);
     }
 }

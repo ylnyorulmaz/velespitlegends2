@@ -4,6 +4,7 @@ import { clamp, lerp } from './math';
 import { gameState } from '../state/gameState';
 import type { Cyclist } from '../scene/cyclist';
 import { getPelotonProgress, getPlayerRiders, showRadioToast } from './orders';
+import { playPuncture, playServiceDone, playShutter } from '../audio/soundEngine';
 
 const FINISH_PROGRESS = 0.992;
 
@@ -70,6 +71,7 @@ export function triggerPuncture(rider: Cyclist, force = false): void {
             helper.protectTarget = rider;
         }
     }
+    playPuncture();
     showRadioToast(`🚨 ${rider.name} LASTİK PATLATTI!`);
 }
 
@@ -138,6 +140,7 @@ export function applyMechanicalMotion(c: Cyclist, sdt: number): boolean {
                 c.serviceTimer = 0;
                 c.speed = 8;
                 if (gameState.serviceRider === c) gameState.serviceRider = null;
+                playServiceDone();
                 showRadioToast(`🔧 ${c.name} tekerleği değişti, pelotona dönüyor!`);
             }
         }
@@ -265,6 +268,7 @@ function maybeStartPhotoFinish(): void {
     if (gapM < 6.5 || gapT < 0.45) {
         gameState.photoFinishActive = true;
         gameState.photoFinishGap = gapM;
+        playShutter();
         showRadioToast('📸 FOTO-FİNİŞ! Son metreler ağır çekimde.');
     }
 }

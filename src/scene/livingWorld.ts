@@ -406,7 +406,9 @@ export function updateLivingWorld(sdt: number): void {
             cow.cooldown = 16 + Math.random() * 10;
             // Sadece seçili bisikletçi yakınsa sesi çal ki ses karmaşası olmasın
             if (nearSelected) {
-                playMooSound(cow.isCalf);
+                const road = sampleRoad(cow.progress);
+                const side = (cow.mesh.position.x - road.pos.x) * road.right.x + (cow.mesh.position.z - road.pos.z) * road.right.z;
+                playMooSound(cow.isCalf, side >= 0 ? 0.6 : -0.6);
             }
         }
 

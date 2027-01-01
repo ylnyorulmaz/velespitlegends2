@@ -9,6 +9,7 @@ import { spawnRaceEntities } from './engine/race';
 import { bindEvents } from './ui/events';
 import { updateHUD } from './ui/hud';
 import { bindRiderEffects, initEffects, updateEffects } from './scene/effects';
+import { bindSoundLifecycle, updateSoundscape } from './audio/soundEngine';
 
 function initScene(): void {
     gameState.scene = new THREE.Scene();
@@ -51,6 +52,7 @@ function initScene(): void {
     spawnRaceEntities();
     bindRiderEffects();
     bindEvents();
+    bindSoundLifecycle();
 }
 
 function animate(): void {
@@ -61,6 +63,7 @@ function animate(): void {
 
     updateSimulation(dt);
     updateEffects(dt);
+    updateSoundscape();
     updateCamera(dt);
 
     gameState.uiAccumulator += dt;

@@ -4,7 +4,7 @@ import { clamp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import { issueOrder, getPlayerRiders, showRadioToast } from '../engine/orders';
 import { spawnRaceEntities } from '../engine/race';
-import { ensureAudio } from '../audio/proceduralAudio';
+import { setMasterVolume, syncMute, unlockAudio } from '../audio/soundEngine';
 import { selectCyclist, updateHUD, updateCommandButtonsUI } from './hud';
 import { setBreakawayRole, takeGel } from '../engine/tactics';
 import { cycleWeather, resolveCrisis, triggerPuncture } from '../engine/dynamicEvents';
@@ -81,11 +81,20 @@ export function bindEvents(): void {
     document.getElementById('btn-sound')!.addEventListener('click', () => {
         gameState.soundEnabled = !gameState.soundEnabled;
         document.getElementById('sound-icon')!.textContent = gameState.soundEnabled ? '🔊' : '🔇';
-        if (gameState.soundEnabled) ensureAudio();
+        if (gameState.soundEnabled) unlockAudio();
+        syncMute();
+    });
+
+    document.getElementById('sound-volume')?.addEventListener('input', (e) => {
+        const value = Number((e.target as HTMLInputElement).value) / 100;
+        unlockAudio();
+        setMasterVolume(value);
     });
 
     // Tarayıcı ses politikası gereği ilk kullanıcı etkileşiminde AudioContext'i hazırla
-    window.addEventListener('pointerdown', () => { if (gameState.soundEnabled) ensureAudio(); }, { once: true });
+    const unlockOnGesture = () => { unlockAudio(); };
+    window.addEventListener('pointerdown', unlockOnGesture, { once: true });
+    window.addEventListener('keydown', unlockOnGesture, { once: true });
 
     document.getElementById('btn-hud-toggle')!.addEventListener('click', toggleHUD);
     document.getElementById('btn-help')!.addEventListener('click', () => document.getElementById('help-modal')!.classList.remove('hidden'));

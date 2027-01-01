@@ -9,6 +9,7 @@ import { updateCommandButtonsUI, openFinishModal } from '../ui/hud';
 import { updateTeamAI } from '../ai/teamAI';
 import { awardFinishSprintPoints, gelDrainFactor, updateRaceTactics } from './tactics';
 import { startBottleHandoff } from '../scene/effects';
+import { playBottle, playVictory } from '../audio/soundEngine';
 import { applyMechanicalMotion, applyWeatherPhysics, heatDrinkThreshold, photoFinishSlow, recordFinish, shouldHoldFinishModal, updateDynamicEvents, updateTeamCarService } from './dynamicEvents';
 
 // ===================== FİZİK, RÜZGAR & YAPAY ZEKA GÜNCELLEMESİ =====================
@@ -61,6 +62,7 @@ export function updateSimulation(dt: number): void {
         if (!gameState.komClaimed && c.progress >= KOM_PROGRESS) {
             gameState.komClaimed = true;
             gameState.komWinner = c;
+            playVictory();
             showRadioToast(`⛰️ ZİRVE (KOM) KAZANANI: ${c.name} (${c.team.name})!`);
         }
 
@@ -162,6 +164,7 @@ export function updateSimulation(dt: number): void {
                     c.bidonPhase = 'none';
                     gameState.activeCarStatus = 'Hazır';
                     startBottleHandoff(c, tgt);
+                    playBottle();
                     showRadioToast(`💧 ${c.name}, ${tgt.name}'e matara teslim etti! (+Enerji)`);
                 }
             }
@@ -370,6 +373,7 @@ export function updateSimulation(dt: number): void {
             if (gameState.photoFinishActive && gameState.finishList.length >= 2) gameState.photoFinishHold = 1.5;
             awardFinishSprintPoints(c);
             if (gameState.finishList.length === 1) {
+                playVictory();
                 showRadioToast(`🏁 ETAP ŞAMPİYONU: ${c.name} (${c.team.name})!`);
             }
         }

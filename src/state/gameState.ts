@@ -15,6 +15,7 @@ export const gameState = {
     spectators: [] as Spectator[],
     audioCtx: null as AudioContext | null,
     soundEnabled: true,
+    masterVolume: 0.75,
     cyclists: [] as Cyclist[],
     selectedCyclist: null as Cyclist | null,
     teamCar: null as TeamCar | null,
