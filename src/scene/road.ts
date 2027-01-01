@@ -113,7 +113,32 @@ export function buildRoadSpline(): void {
     writeSectorGrades(course);
 }
 
-export function sampleRoad(t: number) {
+export interface RoadSampleOut {
+    pos: THREE.Vector3;
+    tan: THREE.Vector3;
+    right: THREE.Vector3;
+    grade: number;
+    curvature: number;
+    roadWidth: number;
+    surface: SurfaceType;
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const tmpSample = createRoadSample();
+
+export function createRoadSample(): RoadSampleOut {
+    return {
+        pos: new THREE.Vector3(),
+        tan: new THREE.Vector3(0, 0, 1),
+        right: new THREE.Vector3(1, 0, 0),
+        grade: 0,
+        curvature: 0,
+        roadWidth: DEFAULT_ROAD_WIDTH,
+        surface: 'asphalt'
+    };
+}
+
+export function sampleRoad(t: number, out: RoadSampleOut = tmpSample): RoadSampleOut {
     const ct = clamp(t, 0, 1);
     const idxF = ct * (gameState.roadSamples.length - 1);
     const i0 = Math.floor(idxF);
@@ -121,12 +146,12 @@ export function sampleRoad(t: number) {
     const frac = idxF - i0;
     const a = gameState.roadSamples[i0];
     const b = gameState.roadSamples[i1];
-    const pos = new THREE.Vector3().lerpVectors(a.pos, b.pos, frac);
-    const tan = new THREE.Vector3().lerpVectors(a.tan, b.tan, frac).normalize();
-    const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
-    const grade = lerp(a.grade, b.grade, frac);
-    const curvature = lerp(a.curvature, b.curvature, frac);
-    const roadWidth = lerp(a.roadWidth, b.roadWidth, frac);
-    const surface: SurfaceType = frac < 0.5 ? a.surface : b.surface;
-    return { pos, tan, right, grade, curvature, roadWidth, surface };
+    out.pos.lerpVectors(a.pos, b.pos, frac);
+    out.tan.lerpVectors(a.tan, b.tan, frac).normalize();
+    out.right.crossVectors(out.tan, UP).normalize();
+    out.grade = lerp(a.grade, b.grade, frac);
+    out.curvature = lerp(a.curvature, b.curvature, frac);
+    out.roadWidth = lerp(a.roadWidth, b.roadWidth, frac);
+    out.surface = frac < 0.5 ? a.surface : b.surface;
+    return out;
 }

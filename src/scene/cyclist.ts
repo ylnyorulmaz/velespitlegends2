@@ -4,6 +4,26 @@ import { clamp, lerp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import { createJerseyTexture } from './textures';
 import { createTaperedLimb, alignBone, solveTwoBoneIK } from './ik';
+
+const _pL = new THREE.Vector3();
+const _pR = new THREE.Vector3();
+const _hipL = new THREE.Vector3();
+const _hipR = new THREE.Vector3();
+const _kneeBend = new THREE.Vector3(0, 0.15, 1);
+const _kneeL = new THREE.Vector3();
+const _kneeR = new THREE.Vector3();
+const _footL = new THREE.Vector3();
+const _footR = new THREE.Vector3();
+const _shL = new THREE.Vector3();
+const _shR = new THREE.Vector3();
+const _gripL = new THREE.Vector3();
+const _gripR = new THREE.Vector3();
+const _gripRHelp = new THREE.Vector3();
+const _elbowBend = new THREE.Vector3(0, -1, -0.35);
+const _elbowL = new THREE.Vector3();
+const _elbowR = new THREE.Vector3();
+const _handL = new THREE.Vector3();
+const _handR = new THREE.Vector3();
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 function mergedMesh(geometries: THREE.BufferGeometry[], material: THREE.Material): THREE.Mesh {
@@ -356,7 +376,7 @@ export class Cyclist {
         });
     }
 
-    updatePose(sdt: number): void {
+    updatePose(sdt: number, fullIk = true): void {
         this.selectRing.visible = (gameState.selectedCyclist === this && !gameState.followTeamCar);
 
         // Tekerlek ve pedal dönüşü
@@ -388,47 +408,52 @@ export class Cyclist {
         this.headGroup.rotation.x = -torsoPitch * 0.72;
         this.headGroup.rotation.y = this.headTurn;
 
-        // 180° zıt fazlı pedallar (krank lokal koordinatından tiltGroup koordinatına)
+        if (!fullIk) {
+            if (this.slipTimer > 0) this.tiltGroup.rotation.z += 0.42;
+            return;
+        }
+
         const crankR = 0.165;
         const cY = 0.34, cZ = -0.02;
-        const pL = new THREE.Vector3( 0.11, cY - Math.cos(this.crankAngle) * crankR, cZ + Math.sin(this.crankAngle) * crankR);
-        const pR = new THREE.Vector3(-0.11, cY + Math.cos(this.crankAngle) * crankR, cZ - Math.sin(this.crankAngle) * crankR);
+        _pL.set(0.11, cY - Math.cos(this.crankAngle) * crankR, cZ + Math.sin(this.crankAngle) * crankR);
+        _pR.set(-0.11, cY + Math.cos(this.crankAngle) * crankR, cZ - Math.sin(this.crankAngle) * crankR);
+        _hipL.set(0.10, pelvisY - 0.04, pelvisZ + 0.02);
+        _hipR.set(-0.10, pelvisY - 0.04, pelvisZ + 0.02);
 
-        const hipL = new THREE.Vector3( 0.10, pelvisY - 0.04, pelvisZ + 0.02);
-        const hipR = new THREE.Vector3(-0.10, pelvisY - 0.04, pelvisZ + 0.02);
-        const kneeBend = new THREE.Vector3(0, 0.15, 1);
+        const ikL = solveTwoBoneIK(_hipL, _pL, this.thighLen, this.shinLen, _kneeBend);
+        _kneeL.copy(ikL.mid);
+        _footL.copy(ikL.end);
+        alignBone(this.thighL, _hipL, _kneeL);
+        alignBone(this.shinL, _kneeL, _footL);
 
-        const ikL = solveTwoBoneIK(hipL, pL, this.thighLen, this.shinLen, kneeBend);
-        alignBone(this.thighL, hipL, ikL.mid);
-        alignBone(this.shinL, ikL.mid, ikL.end);
+        const ikR = solveTwoBoneIK(_hipR, _pR, this.thighLen, this.shinLen, _kneeBend);
+        _kneeR.copy(ikR.mid);
+        _footR.copy(ikR.end);
+        alignBone(this.thighR, _hipR, _kneeR);
+        alignBone(this.shinR, _kneeR, _footR);
 
-        const ikR = solveTwoBoneIK(hipR, pR, this.thighLen, this.shinLen, kneeBend);
-        alignBone(this.thighR, hipR, ikR.mid);
-        alignBone(this.shinR, ikR.mid, ikR.end);
-
-        // Omuz pozisyonları (tiltGroup uzayında hesapla)
         const shY = pelvisY + 0.05 + Math.cos(torsoPitch) * 0.45;
         const shZ = pelvisZ + 0.02 + Math.sin(torsoPitch) * 0.45;
-        const shL = new THREE.Vector3( 0.19, shY, shZ);
-        const shR = new THREE.Vector3(-0.19, shY, shZ);
+        _shL.set(0.19, shY, shZ);
+        _shR.set(-0.19, shY, shZ);
+        _gripL.set(0.19, 0.89, 0.42);
+        _gripR.set(-0.19, 0.89, 0.42);
 
-        const gripL = new THREE.Vector3( 0.19, 0.89, 0.42);
-        const gripR = new THREE.Vector3(-0.19, 0.89, 0.42);
-        const elbowBend = new THREE.Vector3(0, -1, -0.35);
-
-        const armL = solveTwoBoneIK(shL, gripL, this.upperArmLen, this.foreArmLen, elbowBend);
-        alignBone(this.uArmL, shL, armL.mid);
-        alignBone(this.fArmL, armL.mid, armL.end);
+        const armL = solveTwoBoneIK(_shL, _gripL, this.upperArmLen, this.foreArmLen, _elbowBend);
+        _elbowL.copy(armL.mid);
+        _handL.copy(armL.end);
+        alignBone(this.uArmL, _shL, _elbowL);
+        alignBone(this.fArmL, _elbowL, _handL);
 
         const help = this.mechanicalState === 'puncture_stopping' || this.mechanicalState === 'servicing';
         this.helpArm = lerp(this.helpArm, help ? 1 : 0, clamp(sdt * 6, 0, 1));
-        const gripRHelp = gripR.clone();
-        if (this.helpArm > 0.01) {
-            gripRHelp.set(-0.28, 1.55, 0.05);
-        }
-        const armR = solveTwoBoneIK(shR, gripRHelp, this.upperArmLen, this.foreArmLen, elbowBend);
-        alignBone(this.uArmR, shR, armR.mid);
-        alignBone(this.fArmR, armR.mid, armR.end);
+        _gripRHelp.copy(_gripR);
+        if (this.helpArm > 0.01) _gripRHelp.set(-0.28, 1.55, 0.05);
+        const armR = solveTwoBoneIK(_shR, _gripRHelp, this.upperArmLen, this.foreArmLen, _elbowBend);
+        _elbowR.copy(armR.mid);
+        _handR.copy(armR.end);
+        alignBone(this.uArmR, _shR, _elbowR);
+        alignBone(this.fArmR, _elbowR, _handR);
 
         if (this.slipTimer > 0) {
             this.tiltGroup.rotation.z += 0.42;

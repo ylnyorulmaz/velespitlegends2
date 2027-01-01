@@ -17,14 +17,19 @@ export function pushRadioLog(text: string): void {
     renderRadioLog();
 }
 
+let lastRadioHtml = '';
+
 export function renderRadioLog(): void {
     const el = document.getElementById('radio-log');
     if (!el) return;
     const now = performance.now();
-    el.innerHTML = gameState.radioLog.map(item => {
+    const html = gameState.radioLog.map(item => {
         const faded = now - item.at > 11000;
         return `<div class="radio-log-row ${faded ? 'faded' : ''}">${item.km.toFixed(1)} km • ${item.text}</div>`;
     }).join('');
+    if (html === lastRadioHtml) return;
+    lastRadioHtml = html;
+    el.innerHTML = html;
 }
 
 export function updateBroadcast(): void {

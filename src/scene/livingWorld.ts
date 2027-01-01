@@ -3,10 +3,13 @@ import { WORLD_LENGTH, sceneryScale } from '../data/constants';
 import { clamp, lerp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import type { Cow, Spectator } from '../types';
-import { sampleRoad } from './road';
+import { createRoadSample, sampleRoad } from './road';
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addToCourse, getTerrainY } from './world';
 import { playMooSound } from '../audio/proceduralAudio';
+
+const liveSample = createRoadSample();
+const runPos = new THREE.Vector3();
 
 function sRoadHalf(t: number): number {
     return sampleRoad(t).roadWidth * 0.5;
@@ -208,12 +211,15 @@ export function buildFlowersAndBushes(): void {
     addToCourse(headMesh);
 }
 
-export function applyNatureDensity(factor: number): void {
-    const bushCount = Math.max(1, Math.floor(gameState.bushFullCount * factor));
-    const flowerCount = Math.max(1, Math.floor(gameState.flowerFullCount * factor));
+export function applyNatureDensity(factor: number, flowerFactor = factor, bushFactor = factor, treeFactor = factor): void {
+    const bushCount = Math.max(1, Math.floor(gameState.bushFullCount * bushFactor));
+    const flowerCount = Math.max(1, Math.floor(gameState.flowerFullCount * flowerFactor));
     if (gameState.bushMesh) gameState.bushMesh.count = bushCount;
     if (gameState.flowerStemMesh) gameState.flowerStemMesh.count = flowerCount;
     if (gameState.flowerHeadMesh) gameState.flowerHeadMesh.count = flowerCount;
+    if (gameState.trunkMesh) gameState.trunkMesh.count = Math.max(1, Math.floor(gameState.trunkFullCount * treeFactor));
+    if (gameState.oakMesh) gameState.oakMesh.count = Math.max(1, Math.floor(gameState.oakFullCount * treeFactor));
+    if (gameState.cypressMesh) gameState.cypressMesh.count = Math.max(1, Math.floor(gameState.cypressFullCount * treeFactor));
     gameState.rainDensity = factor;
 }
 
@@ -548,6 +554,8 @@ export function updateLivingWorld(sdt: number): void {
     // 1. İnekler & Buzağılar (Otlama, kuyruk sallama, bisiklet geçince "Möö!")
     for (let i = 0; i < gameState.cows.length; i++) {
         const cow = gameState.cows[i];
+        const refProg = refRider ? refRider.progress : leaderProg;
+        if (Math.abs(cow.progress - refProg) * WORLD_LENGTH > 140) continue;
         if (cow.cooldown > 0) cow.cooldown -= sdt;
         if (cow.mooTimer > 0) cow.mooTimer -= sdt;
 
@@ -560,7 +568,7 @@ export function updateLivingWorld(sdt: number): void {
             cow.cooldown = 16 + Math.random() * 10;
             // Sadece seçili bisikletçi yakınsa sesi çal ki ses karmaşası olmasın
             if (nearSelected) {
-                const road = sampleRoad(cow.progress);
+                const road = sampleRoad(cow.progress, liveSample);
                 const side = (cow.mesh.position.x - road.pos.x) * road.right.x + (cow.mesh.position.z - road.pos.z) * road.right.z;
                 playMooSound(cow.isCalf, side >= 0 ? 0.6 : -0.6);
             }
@@ -582,6 +590,8 @@ export function updateLivingWorld(sdt: number): void {
     // 2. Seyirciler (Alkış, zıplama ve bisikletçinin yanında koşma)
     for (let i = 0; i < gameState.spectators.length; i++) {
         const sp = gameState.spectators[i];
+        const refProg = refRider ? refRider.progress : leaderProg;
+        if (Math.abs(sp.progress - refProg) * WORLD_LENGTH > 140 && sp.runState !== 'running') continue;
         const distToFocus = refRider ? (refRider.progress - sp.progress) * WORLD_LENGTH : 999;
         const distToLeader = (leaderProg - sp.progress) * WORLD_LENGTH;
         const excited = Math.abs(distToFocus) < 34 || Math.abs(distToLeader) < 28;
@@ -597,10 +607,10 @@ export function updateLivingWorld(sdt: number): void {
                 sp.runTimer -= sdt;
                 const runSpeed = 7.4; // Bisikletçiye eşlik etme koşu hızı
                 sp.progress = clamp(sp.progress + (runSpeed * sdt) / WORLD_LENGTH, 0.01, 0.99);
-                const s = sampleRoad(sp.progress);
-                const pos = s.pos.clone().addScaledVector(s.right, sp.latOffset);
-                pos.y = getTerrainY(s, pos.x, pos.z, Math.abs(sp.latOffset));
-                sp.mesh.position.copy(pos);
+                const s = sampleRoad(sp.progress, liveSample);
+                runPos.copy(s.pos).addScaledVector(s.right, sp.latOffset);
+                runPos.y = getTerrainY(s, runPos.x, runPos.z, Math.abs(sp.latOffset));
+                sp.mesh.position.copy(runPos);
                 sp.mesh.rotation.y = Math.atan2(s.tan.x, s.tan.z);
 
                 // Koşma animasyonu (bacaklar & kollar)

@@ -7,11 +7,13 @@ export type GraphicsQuality = 'low' | 'medium' | 'high';
 const QUALITY_KEY = 'pcm-graphics-quality';
 const FPS_KEY = 'pcm-show-fps';
 
-const PRESETS: Record<GraphicsQuality, { pixelRatio: number; shadows: boolean; shadowSize: number; density: number; fogFar: number; cameraFar: number }> = {
-    low: { pixelRatio: 1, shadows: false, shadowSize: 512, density: 0.4, fogFar: 340, cameraFar: 400 },
-    medium: { pixelRatio: 1.35, shadows: true, shadowSize: 1024, density: 0.75, fogFar: 420, cameraFar: 600 },
-    high: { pixelRatio: 1.75, shadows: true, shadowSize: 2048, density: 1, fogFar: 520, cameraFar: 700 }
+const PRESETS: Record<GraphicsQuality, { pixelRatio: number; shadows: boolean; shadowSize: number; density: number; fogFar: number; cameraFar: number; flowers: number; bushes: number; trees: number }> = {
+    low: { pixelRatio: 1, shadows: false, shadowSize: 512, density: 0.25, fogFar: 360, cameraFar: 420, flowers: 0.25, bushes: 0.35, trees: 0.6 },
+    medium: { pixelRatio: 1.25, shadows: true, shadowSize: 1024, density: 0.75, fogFar: 560, cameraFar: 650, flowers: 0.75, bushes: 0.75, trees: 0.75 },
+    high: { pixelRatio: 1.5, shadows: true, shadowSize: 2048, density: 1, fogFar: 860, cameraFar: 950, flowers: 1, bushes: 1, trees: 1 }
 };
+
+let envTexture: THREE.Texture | null = null;
 
 export function loadGraphicsPreferences(): void {
     const stored = localStorage.getItem(QUALITY_KEY);
@@ -28,7 +30,11 @@ export function applyGraphicsQuality(quality: GraphicsQuality = gameState.graphi
     const sun = gameState.sunLight;
     if (!renderer || !camera) return;
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.pixelRatio));
+    const pixelCap = quality === 'low' && window.innerWidth > 1600 ? 0.85 : preset.pixelRatio;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelCap));
+    document.body.classList.remove('gfx-low', 'gfx-medium', 'gfx-high');
+    document.body.classList.add('gfx-' + quality);
+    if (gameState.scene) gameState.scene.environment = quality === 'low' ? null : envTexture;
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = preset.shadows;
     if (sun) {
@@ -40,14 +46,15 @@ export function applyGraphicsQuality(quality: GraphicsQuality = gameState.graphi
             (sun.shadow as unknown as { map: null }).map = null;
         }
     }
-    const span = Math.max(1, (gameState.roadCurve?.getLength() || 1700) / 1700);
-    camera.far = preset.cameraFar * span;
+    camera.near = 1.0;
+    camera.far = preset.cameraFar;
     camera.updateProjectionMatrix();
     if (gameState.scene?.fog instanceof THREE.Fog) {
         gameState.scene.fog.near = quality === 'low' ? 90 : 120;
-        gameState.scene.fog.far = preset.fogFar * span;
+        gameState.scene.fog.far = preset.fogFar;
     }
-    applyNatureDensity(preset.density);
+    applyNatureDensity(preset.density, preset.flowers, preset.bushes, preset.trees);
+    if (gameState.windMesh) gameState.windMesh.count = quality === 'low' ? 15 : 36;
     syncGraphicsUi();
 }
 
@@ -90,6 +97,8 @@ export function createSkyDome(): void {
     if (gameState.scene) gameState.scene.background = null;
 }
 
+const HEAT_TINT = new THREE.Color(0xffe0b0);
+
 export function updateSkyDome(): void {
     const dome = gameState.skyDome;
     const camera = gameState.camera;
@@ -101,7 +110,7 @@ export function updateSkyDome(): void {
     const heat = gameState.weather === 'heatwave' ? gameState.weatherBlend : 0;
     const mat = dome.material as THREE.MeshBasicMaterial;
     mat.color.setRGB(1 - rain * 0.28, 1 - rain * 0.18, 1 - rain * 0.08);
-    mat.color.lerp(new THREE.Color(0xffe0b0), heat * 0.45);
+    if (heat > 0) mat.color.lerp(HEAT_TINT, heat * 0.45);
 }
 
 export function buildEnvironmentMap(): void {
@@ -123,7 +132,8 @@ export function buildEnvironmentMap(): void {
     ground.scale.y = 0.35;
     envScene.add(sky, ground);
     const target = pmrem.fromScene(envScene, 0.04);
-    scene.environment = target.texture;
+    envTexture = target.texture;
+    scene.environment = gameState.graphicsQuality === 'low' ? null : envTexture;
     pmrem.dispose();
     sky.geometry.dispose();
     ground.geometry.dispose();
@@ -166,9 +176,10 @@ export function updateFpsMeter(dt: number): void {
     gameState.fpsElapsed += dt;
     if (gameState.fpsElapsed < 0.4) return;
     const fps = Math.round(gameState.fpsFrames / gameState.fpsElapsed);
+    const frameMs = (gameState.fpsElapsed / gameState.fpsFrames) * 1000;
     const calls = gameState.renderer.info.render.calls;
     const el = document.getElementById('fps-meter');
-    if (el) el.textContent = `FPS: ${fps} | DC: ${calls}`;
+    if (el) el.textContent = `FPS: ${fps} | ${frameMs.toFixed(1)}ms | DC: ${calls}`;
     gameState.fpsFrames = 0;
     gameState.fpsElapsed = 0;
 }

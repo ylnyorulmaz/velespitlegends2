@@ -110,11 +110,14 @@ function placeChalk(progress: number, text: string, color: string, lateral: numb
         map: makeChalkTexture(text, color),
         transparent: true,
         depthWrite: false,
-        side: THREE.DoubleSide
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2
     });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 1.45), mat);
     const pos = road.pos.clone().addScaledVector(road.right, lateral);
-    pos.y += 0.14;
+    pos.y += 0.16;
     mesh.position.copy(pos);
     mesh.rotation.order = 'YXZ';
     mesh.rotation.y = Math.atan2(road.tan.x, road.tan.z);
@@ -346,7 +349,8 @@ export function updateEffects(dt: number): void {
         if (raining) {
             const focus = gameState.selectedCyclist?.root.position;
             if (focus) rainPoints.position.set(focus.x, focus.y, focus.z);
-            const rainLimit = Math.max(24, Math.floor((rainPositions.length / 3) * gameState.rainDensity));
+            const rainCap = gameState.graphicsQuality === 'low' ? 15 : rainPositions.length / 3;
+            const rainLimit = Math.min(rainCap, Math.max(gameState.graphicsQuality === 'low' ? 8 : 24, Math.floor((rainPositions.length / 3) * gameState.rainDensity)));
             rainPoints.geometry.setDrawRange(0, rainLimit);
             for (let i = 0; i < rainLimit; i++) {
                 rainPositions[i * 3 + 1] -= (8 + (i % 5)) * dt;
@@ -359,7 +363,8 @@ export function updateEffects(dt: number): void {
     }
 
     let dustUsed = 0;
-    for (let i = 0; i < gameState.cyclists.length && dustUsed < dustSprites.length; i++) {
+    const dustCap = gameState.graphicsQuality === 'low' ? 4 : dustSprites.length;
+    for (let i = 0; i < gameState.cyclists.length && dustUsed < dustCap; i++) {
         const rider = gameState.cyclists[i];
         if (rider.speed < 6 || sampleRoad(rider.progress).surface !== 'gravel') continue;
         const sprite = dustSprites[dustUsed++];

@@ -129,18 +129,23 @@ export function updateCommandButtonsUI(): void {
     }
 }
 
+function setText(id: string, value: string): void {
+    const el = document.getElementById(id);
+    if (el && el.textContent !== value) el.textContent = value;
+}
+
 export function updateHUD(): void {
     if (!gameState.selectedCyclist) return;
 
     const leader = gameState.cyclists.reduce((best, c) => (c.progress > best.progress ? c : best), gameState.cyclists[0]);
     const distKm = leader.progress * STAGE_KM;
-    document.getElementById('hud-dist')!.textContent = distKm.toFixed(2);
+    setText('hud-dist', distKm.toFixed(2));
     const total = document.getElementById('hud-total');
     if (total) total.textContent = '/ ' + STAGE_KM.toFixed(2) + ' km';
     const mapKm = document.getElementById('map-km');
     if (mapKm) mapKm.textContent = STAGE_KM.toFixed(1) + ' KM';
     const remain = leader.progress >= FINISH_PROGRESS || leader.finished ? 0 : Math.max(0, STAGE_KM - distKm);
-    document.getElementById('hud-rem')!.textContent = remain.toFixed(2) + ' km';
+    setText('hud-rem', remain.toFixed(2) + ' km');
     document.getElementById('hud-progress')!.style.width = clamp(leader.progress * 100, 0, 100) + '%';
 
     // Kaçış farkı
@@ -176,7 +181,7 @@ export function updateHUD(): void {
         const card = document.getElementById('card-' + c.id);
         if (card) card.classList.toggle('selected', gameState.selectedCyclist === c && !gameState.followTeamCar);
         const rk = document.getElementById('rk-' + c.id);
-        if (rk) rk.textContent = '#' + c.rank;
+        if (rk && rk.textContent !== '#' + c.rank) rk.textContent = '#' + c.rank;
         const bt = document.getElementById('bt-' + c.id);
         if (bt) bt.textContent = c.bottles + '🍾';
         const gl = document.getElementById('gl-' + c.id);
@@ -211,7 +216,7 @@ export function updateHUD(): void {
     document.getElementById('focus-name')!.textContent = `${f.name} (${f.num})`;
     document.getElementById('focus-rank')!.textContent = '#' + f.rank;
     document.getElementById('focus-status')!.textContent = `${f.team.name} • ${f.role} • ${orderLabel(f)}`;
-    document.getElementById('focus-speed')!.textContent = String(f.speedKmh);
+    setText('focus-speed', String(f.speedKmh));
     document.getElementById('focus-bottles')!.textContent = String(f.bottles);
     document.getElementById('focus-gels')!.textContent = String(f.gels);
 
@@ -243,13 +248,31 @@ export function updateHUD(): void {
     updateCommandButtonsUI();
 }
 
-export function drawElevationProfile(focusRider: Cyclist): void {
-    const canvas = document.getElementById('elev-canvas') as HTMLCanvasElement | null;
-    if (!canvas) return;
+let elevCache: HTMLCanvasElement | null = null;
+let mapCache: HTMLCanvasElement | null = null;
+let cacheCourseId = '';
+let cacheMaxElev = 38;
+
+function ensureHudCache(): void {
+    const elev = document.getElementById('elev-canvas') as HTMLCanvasElement | null;
+    const map = document.getElementById('minimap-canvas') as HTMLCanvasElement | null;
+    if (!elev || !map) return;
+    if (elevCache && mapCache && cacheCourseId === gameState.courseId) return;
+    cacheCourseId = gameState.courseId;
+    elevCache = document.createElement('canvas');
+    elevCache.width = elev.width;
+    elevCache.height = elev.height;
+    mapCache = document.createElement('canvas');
+    mapCache.width = map.width;
+    mapCache.height = map.height;
+    paintElevationBackground(elevCache);
+    paintMiniMapBackground(mapCache);
+}
+
+function paintElevationBackground(canvas: HTMLCanvasElement): void {
     const ctx = canvas.getContext('2d')!;
     const w = canvas.width, h = canvas.height;
     ctx.clearRect(0, 0, w, h);
-
     let courseMaxElev = 0;
     for (let i = 0; i <= 80; i++) courseMaxElev = Math.max(courseMaxElev, sampleRoad(i / 80).pos.y);
     const maxElev = Math.max(12, courseMaxElev * 1.15);
@@ -258,14 +281,18 @@ export function drawElevationProfile(focusRider: Cyclist): void {
         const t0 = i / steps;
         const t1 = (i + 1) / steps;
         const s0 = sampleRoad(t0);
+        const yA = s0.pos.y;
+        const gradeA = s0.grade;
+        const surfaceA = s0.surface;
         const s1 = sampleRoad(t1);
+        const yB = s1.pos.y;
         const x0 = t0 * w, x1 = t1 * w;
-        const y0 = h - 6 - (s0.pos.y / maxElev) * (h - 14);
-        const y1 = h - 6 - (s1.pos.y / maxElev) * (h - 14);
+        const y0 = h - 6 - (yA / maxElev) * (h - 14);
+        const y1 = h - 6 - (yB / maxElev) * (h - 14);
 
-        const g = s0.grade;
-        ctx.fillStyle = s0.surface === 'pave' ? 'rgba(180,83,9,0.78)'
-                      : s0.surface === 'gravel' ? 'rgba(214,184,122,0.8)'
+        const g = gradeA;
+        ctx.fillStyle = surfaceA === 'pave' ? 'rgba(180,83,9,0.78)'
+                      : surfaceA === 'gravel' ? 'rgba(214,184,122,0.8)'
                       : g > 0.05 ? 'rgba(239,68,68,0.68)'
                       : g > 0.025 ? 'rgba(249,115,22,0.62)'
                       : g < -0.02 ? 'rgba(56,189,248,0.5)'
@@ -302,10 +329,20 @@ export function drawElevationProfile(focusRider: Cyclist): void {
     ctx.fillStyle = '#ef4444';
     ctx.font = 'bold 8px Inter, sans-serif';
     ctx.fillText('1K', oneKmX - 6, 10);
+    cacheMaxElev = maxElev;
+}
 
-    // Seçili sürücü noktası
+export function drawElevationProfile(focusRider: Cyclist): void {
+    const canvas = document.getElementById('elev-canvas') as HTMLCanvasElement | null;
+    if (!canvas) return;
+    ensureHudCache();
+    const ctx = canvas.getContext('2d')!;
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    if (elevCache) ctx.drawImage(elevCache, 0, 0);
+
     const fx = focusRider.progress * w;
-    const fy = h - 6 - (sampleRoad(focusRider.progress).pos.y / maxElev) * (h - 14);
+    const fy = h - 6 - (sampleRoad(focusRider.progress).pos.y / cacheMaxElev) * (h - 14);
     ctx.fillStyle = '#fbbf24';
     ctx.beginPath();
     ctx.arc(fx, fy, 4, 0, Math.PI * 2);
@@ -321,18 +358,18 @@ export function drawElevationProfile(focusRider: Cyclist): void {
     }
 }
 
-export function drawMiniMap(): void {
-    const canvas = document.getElementById('minimap-canvas') as HTMLCanvasElement | null;
-    if (!canvas) return;
+function mapPoint(pos: THREE.Vector3, w: number, h: number): { x: number; y: number } {
+    return {
+        x: 14 + (-pos.z / WORLD_LENGTH) * (w - 28),
+        y: h * 0.5 + (pos.x / 230) * (h - 24)
+    };
+}
+
+function paintMiniMapBackground(canvas: HTMLCanvasElement): void {
     const ctx = canvas.getContext('2d')!;
     const w = canvas.width, h = canvas.height;
     ctx.clearRect(0, 0, w, h);
-
-    // Yol koordinatlarını normalize et: Z [0..-WORLD_LENGTH] -> X [14..w-14], X [-120..120] -> Y [14..h-14]
-    const mapPt = (pos: THREE.Vector3) => ({
-        x: 14 + (-pos.z / WORLD_LENGTH) * (w - 28),
-        y: h * 0.5 + (pos.x / 230) * (h - 24)
-    });
+    const mapPt = (pos: THREE.Vector3) => mapPoint(pos, w, h);
 
     // Yol çizgisi
     ctx.lineWidth = 3.5;
@@ -373,6 +410,17 @@ export function drawMiniMap(): void {
         ctx.font = 'bold 8px Inter, sans-serif';
         ctx.fillText('1K', fp.x - 4, fp.y - 5);
     }
+}
+
+export function drawMiniMap(): void {
+    const canvas = document.getElementById('minimap-canvas') as HTMLCanvasElement | null;
+    if (!canvas) return;
+    ensureHudCache();
+    const ctx = canvas.getContext('2d')!;
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    if (mapCache) ctx.drawImage(mapCache, 0, 0);
+    const mapPt = (pos: THREE.Vector3) => mapPoint(pos, w, h);
 
     // Takım arabası
     if (gameState.teamCar) {

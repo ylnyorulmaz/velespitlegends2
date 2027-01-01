@@ -12,7 +12,7 @@ import { buildRoadsideDetails } from './scenery';
 export function getTerrainY(roadSample: { pos: THREE.Vector3; roadWidth?: number }, worldX: number, worldZ: number, distFromRoad: number): number {
     const halfW = (roadSample.roadWidth ?? ROAD_WIDTH) * 0.5;
     if (distFromRoad <= halfW + 2.5) {
-        return roadSample.pos.y - 0.28;
+        return roadSample.pos.y - 0.45;
     }
     const factor = clamp((distFromRoad - (halfW + 2.5)) / 38, 0, 1);
     const hill = Math.sin(worldX * 0.032) * Math.cos(worldZ * 0.025) * 14 + Math.sin(worldZ * 0.07) * 4;
@@ -45,6 +45,9 @@ export function clearCourseWorld(): void {
     gameState.bushMesh = null;
     gameState.flowerStemMesh = null;
     gameState.flowerHeadMesh = null;
+    gameState.trunkMesh = null;
+    gameState.oakMesh = null;
+    gameState.cypressMesh = null;
     gameState.cows = [];
     gameState.spectators = [];
     gameState.windLines = [];
@@ -54,10 +57,10 @@ export function clearCourseWorld(): void {
 
 function surfaceMaterial(surface: 'asphalt' | 'pave' | 'gravel'): THREE.MeshStandardMaterial {
     if (surface === 'pave') {
-        return new THREE.MeshStandardMaterial({ map: createPaveTexture(), roughness: 0.92, metalness: 0.02, bumpScale: 0.05 });
+        return new THREE.MeshStandardMaterial({ map: createPaveTexture(), roughness: 0.92, metalness: 0.02, bumpScale: 0.05, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     }
     if (surface === 'gravel') {
-        return new THREE.MeshStandardMaterial({ map: createGravelTexture(), roughness: 0.96, metalness: 0 });
+        return new THREE.MeshStandardMaterial({ map: createGravelTexture(), roughness: 0.96, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     }
     const asphalt = createAsphaltMaps();
     return new THREE.MeshStandardMaterial({
@@ -84,8 +87,8 @@ function buildRoadMeshes(): void {
             const halfW = s.roadWidth * 0.5;
             const leftP = s.pos.clone().addScaledVector(s.right, -halfW);
             const rightP = s.pos.clone().addScaledVector(s.right, halfW);
-            positions.push(leftP.x, leftP.y + 0.08, leftP.z);
-            positions.push(rightP.x, rightP.y + 0.08, rightP.z);
+            positions.push(leftP.x, leftP.y + 0.12, leftP.z);
+            positions.push(rightP.x, rightP.y + 0.12, rightP.z);
             uvs.push(0, t * 8 * sceneryScale());
             uvs.push(1, t * 8 * sceneryScale());
         }
@@ -139,7 +142,7 @@ export function buildWorld(): void {
             const worldZ = s.pos.z + s.right.z * lat;
             const distFromRoad = Math.abs(lat);
 
-            let y = s.pos.y - 0.35;
+            let y = s.pos.y - 0.45;
             const halfW = s.roadWidth * 0.5;
             if (distFromRoad > halfW + 2.5) {
                 const factor = clamp((distFromRoad - (halfW + 2.5)) / 38, 0, 1);
@@ -302,6 +305,12 @@ export function buildTrees(): void {
     addToCourse(trunkMesh);
     addToCourse(oakMesh);
     addToCourse(cypressMesh);
+    gameState.trunkMesh = trunkMesh;
+    gameState.oakMesh = oakMesh;
+    gameState.cypressMesh = cypressMesh;
+    gameState.trunkFullCount = trunks.length;
+    gameState.oakFullCount = oakBlobs.length;
+    gameState.cypressFullCount = cypress.length;
 }
 
 export function createArchAtProgress(t: number, text: string, bgColor: string, textColor: string, isCheckered: boolean): void {
