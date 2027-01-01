@@ -1,7 +1,7 @@
 import { STAGE_KM, WORLD_LENGTH } from '../data/constants';
 import { getCourse } from '../data/courses';
 import { gameState } from '../state/gameState';
-import { getPlayerRiders, showRadioToast } from './orders';
+import { getPlayerRiders, setupSprintTrain, showRadioToast } from './orders';
 
 const STRATEGY_LABEL = {
     protect: 'Lideri Koru',
@@ -10,13 +10,24 @@ const STRATEGY_LABEL = {
     aggressive: 'Agresif Klasik'
 };
 
+function resetPlanFlags(): void {
+    gameState.planFlags = {
+        earlyBreakawayDone: false,
+        sectorLeadInDone: false,
+        sectorAttackDone: false,
+        autoTrainDone: false
+    };
+}
+
 export function applyRacePlan(): void {
     const plan = gameState.tacticPlan;
     const players = getPlayerRiders();
     if (!plan || players.length === 0) return;
     const leader = players.find(c => c.id === plan.leaderId) || players[0];
+    resetPlanFlags();
 
     players.forEach(rider => {
+        rider.manualOverride = false;
         const role = plan.roles[rider.id] || 'free';
         rider.protectTarget = null;
         rider.plannedAttackKm = null;
@@ -25,61 +36,69 @@ export function applyRacePlan(): void {
         } else if (role === 'protect') {
             rider.order = 'protect';
             rider.protectTarget = leader;
-        } else if (role === 'breakaway') {
-            rider.order = 'conserve';
-        } else if (role === 'sprint') {
-            rider.order = 'conserve';
         } else {
             rider.order = 'conserve';
         }
     });
 
-    if (plan.sectorId && plan.sectorMode) {
+    if (plan.sectorId && plan.sectorMode === 'attack') {
         const sector = getCourse(gameState.courseId).sectors.find(item => item.id === plan.sectorId);
-        if (sector) {
-            if (plan.sectorMode === 'attack') {
-                leader.plannedAttackKm = sector.startProgress * STAGE_KM;
-            } else {
-                leader.plannedAttackKm = null;
-                gameState.tacticPlan = { ...plan, sectorId: sector.id, sectorMode: 'tempo' };
-            }
-        }
+        if (sector) leader.plannedAttackKm = sector.startProgress * STAGE_KM;
     }
 
     showRadioToast(`Plan devrede: ${STRATEGY_LABEL[plan.strategy]}! Lider: ${leader.name}. İyi yarışlar patron!`);
+}
+
+function canPlanTouch(rider: { manualOverride: boolean; finished: boolean }): boolean {
+    return !rider.manualOverride && !rider.finished;
 }
 
 export function updateRacePlan(): void {
     const plan = gameState.tacticPlan;
     if (!plan || !gameState.raceLive) return;
     const players = getPlayerRiders();
-    const leaderKm = (players.find(c => c.id === plan.leaderId) || players[0])?.progress * STAGE_KM;
+    const leader = players.find(c => c.id === plan.leaderId) || players[0];
+    const leaderKm = leader.progress * STAGE_KM;
+    const course = getCourse(gameState.courseId);
+    const sector = plan.sectorId
+        ? course.sectors.find(item => item.id === plan.sectorId)
+        : course.sectors.find(item => item.id === course.keySectorIds[0]);
 
-    if (plan.strategy === 'breakaway' && leaderKm >= 0.3) {
+    if (plan.strategy === 'breakaway' && !gameState.planFlags.earlyBreakawayDone && leaderKm >= 0.3) {
+        gameState.planFlags.earlyBreakawayDone = true;
         players.forEach(rider => {
-            if (plan.roles[rider.id] === 'breakaway' && rider.order !== 'breakaway' && !rider.finished) {
+            if (plan.roles[rider.id] === 'breakaway' && canPlanTouch(rider)) {
                 rider.order = 'breakaway';
                 rider.breakawayRole = 'relay';
             }
         });
     }
 
-    if (plan.strategy === 'sprint' && leaderKm >= STAGE_KM - 1.4 && !gameState.playerTrainActive) {
-        gameState.playerTrainActive = true;
-        const sprinter = players.find(c => plan.roles[c.id] === 'sprint') || players.find(c => c.role === 'Sprinter');
-        players.forEach((rider, idx) => {
-            rider.order = 'train';
-            rider.trainSlot = rider === sprinter ? players.length - 1 : idx;
+    if (plan.strategy === 'sprint' && !gameState.planFlags.autoTrainDone && leaderKm >= STAGE_KM - 1.4) {
+        gameState.planFlags.autoTrainDone = true;
+        if (!gameState.playerTrainActive && players.every(rider => !rider.manualOverride)) {
+            gameState.playerTrainActive = true;
+            const sprinter = players.find(c => plan.roles[c.id] === 'sprint') || players.find(c => c.role === 'Sprinter');
+            setupSprintTrain(sprinter);
+        }
+    }
+
+    const wantsLeadIn = plan.strategy === 'aggressive' || plan.sectorMode === 'tempo';
+    if (wantsLeadIn && sector && !gameState.planFlags.sectorLeadInDone && leader.progress >= sector.startProgress - 300 / WORLD_LENGTH && leader.progress < sector.startProgress) {
+        gameState.planFlags.sectorLeadInDone = true;
+        players.forEach(rider => {
+            if (canPlanTouch(rider) && rider.order !== 'breakaway') rider.order = 'pace';
         });
     }
 
-    if (plan.sectorMode === 'tempo' && plan.sectorId) {
-        const sector = getCourse(gameState.courseId).sectors.find(item => item.id === plan.sectorId);
-        const leader = players.find(c => c.id === plan.leaderId);
-        if (sector && leader && leader.progress >= sector.startProgress - 300 / WORLD_LENGTH && leader.progress < sector.startProgress) {
-            players.forEach(rider => {
-                if (!rider.finished && rider.order !== 'breakaway') rider.order = 'pace';
-            });
-        }
+    if (plan.strategy === 'aggressive' && sector && !gameState.planFlags.sectorAttackDone && leader.progress >= sector.startProgress) {
+        gameState.planFlags.sectorAttackDone = true;
+        players.forEach(rider => {
+            const role = plan.roles[rider.id];
+            if (!canPlanTouch(rider)) return;
+            if ((role === 'leader' || rider.role === 'Puncheur') && rider.yellowEffort > 35 && rider.redExplosive > 20) {
+                rider.order = 'attack';
+            }
+        });
     }
 }

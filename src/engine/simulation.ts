@@ -57,8 +57,13 @@ export function updateSimulation(dt: number): void {
     for (let i = 0; i < gameState.cyclists.length; i++) {
         const c = gameState.cyclists[i];
         if (c.plannedAttackKm !== null && c.progress * STAGE_KM >= c.plannedAttackKm) {
-            c.order = 'attack';
-            showRadioToast(`⏱️ PLANLI ATAK! ${c.name} ${c.plannedAttackKm.toFixed(1)} km'de atağa kalktı!`);
+            if (c.redExplosive > 8 && c.yellowEffort > 10) {
+                c.order = 'attack';
+                showRadioToast(`⏱️ PLANLI ATAK! ${c.name} ${c.plannedAttackKm.toFixed(1)} km'de atağa kalktı!`);
+            } else {
+                c.order = 'pace';
+                showRadioToast(`⏱️ ${c.name} planlı atak noktasında ama enerjisi yetersiz — yüksek tempoyla devam ediyor.`);
+            }
             c.plannedAttackKm = null;
             updateCommandButtonsUI();
         }
@@ -193,7 +198,16 @@ export function updateSimulation(dt: number): void {
             const err = (idealProg - c.progress) * WORLD_LENGTH;
             baseSpeed = tgt.speed + clamp(err * 1.4, -3.5, 3.5);
             targetLat = tgt.lateral + (crossWind > 0 ? 0.5 : -0.5);
-            yellowDrain += 1.4;
+            const leaderCalm = tgt.order !== 'attack' && !(c.windExposed && Math.abs(crossWind) > 0.55);
+            const protectDrain = leaderCalm
+                ? 0.18 + Math.abs(crossWind) * 0.35 - sRes * 0.08 - sRec * 0.06
+                : 0.85 + Math.abs(crossWind) * 0.7 - sRes * 0.2;
+            yellowDrain += Math.max(0.05, protectDrain);
+            if (c.yellowEffort < 18 || c.greenStamina < 22) {
+                c.order = 'conserve';
+                c.protectTarget = null;
+                showRadioToast(`🤝 ${c.name} yoruldu, lider korumasından çekilip pelotonda toparlanıyor.`);
+            }
         } else if (c.order === 'mark') {
             const tgt = c.markTarget;
             if (!tgt || tgt.finished || c.yellowEffort < 16 || c.redExplosive < 8) {
@@ -330,7 +344,7 @@ export function updateSimulation(dt: number): void {
             yellowDrain -= 0.9;
         }
 
-        const weathered = applyWeatherPhysics(c, baseSpeed, yellowDrain, greenDrain);
+        const weathered = applyWeatherPhysics(c, baseSpeed, yellowDrain, greenDrain, sdt);
         baseSpeed = weathered.baseSpeed;
         yellowDrain = weathered.yellowDrain;
         greenDrain = weathered.greenDrain;

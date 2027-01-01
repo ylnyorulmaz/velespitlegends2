@@ -23,13 +23,17 @@ export function addToCourse(obj: THREE.Object3D): void {
     (gameState.courseRoot || gameState.scene)!.add(obj);
 }
 
-function disposeObject(root: THREE.Object3D): void {
+export function disposeObject(root: THREE.Object3D): void {
     root.traverse(obj => {
         const mesh = obj as THREE.Mesh;
         if (mesh.geometry) mesh.geometry.dispose();
         const material = mesh.material;
-        if (Array.isArray(material)) material.forEach(item => item.dispose());
-        else if (material) material.dispose();
+        const materials = Array.isArray(material) ? material : material ? [material] : [];
+        materials.forEach(item => {
+            const maps = item as THREE.MeshStandardMaterial;
+            [maps.map, maps.roughnessMap, maps.bumpMap, maps.normalMap, maps.emissiveMap, maps.alphaMap].forEach(tex => tex?.dispose());
+            item.dispose();
+        });
     });
 }
 

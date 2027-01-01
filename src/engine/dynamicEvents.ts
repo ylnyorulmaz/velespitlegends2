@@ -69,7 +69,7 @@ export function triggerPuncture(rider: Cyclist, force = false): void {
     rider.mechanicalState = 'puncture_stopping';
     rider.order = 'conserve';
     rider.speed = Math.min(rider.speed, 6);
-    gameState.serviceRider = rider;
+    if (rider.team.isPlayer) gameState.serviceRider = rider;
     if (rider.team.isPlayer) {
         gameState.playerPunctureUsed = true;
         gameState.crisisRider = rider;
@@ -154,6 +154,7 @@ export function applyMechanicalMotion(c: Cyclist, sdt: number): boolean {
                 c.serviceTimer = 0;
                 c.speed = 8;
                 if (gameState.serviceRider === c) gameState.serviceRider = null;
+                gameState.activeCarStatus = 'Hazır';
                 playServiceDone();
                 showRadioToast(`🔧 ${c.name} tekerleği değişti, pelotona dönüyor!`);
             }
@@ -199,7 +200,7 @@ export function updateTeamCarService(sdt: number, pelotonProg: number): boolean 
     return true;
 }
 
-export function applyWeatherPhysics(c: Cyclist, baseSpeed: number, yellowDrain: number, greenDrain: number): { baseSpeed: number; yellowDrain: number; greenDrain: number } {
+export function applyWeatherPhysics(c: Cyclist, baseSpeed: number, yellowDrain: number, greenDrain: number, sdt: number): { baseSpeed: number; yellowDrain: number; greenDrain: number } {
     const rain = gameState.weather === 'rain' ? Math.max(gameState.weatherBlend, 0.35) : 0;
     const heat = gameState.weather === 'heatwave' ? Math.max(gameState.weatherBlend, 0.35) : 0;
     let speed = baseSpeed;
@@ -213,7 +214,8 @@ export function applyWeatherPhysics(c: Cyclist, baseSpeed: number, yellowDrain: 
             speed -= loss * rain * (1.15 - sDown * 0.7);
         }
         const risky = (c.order === 'attack' || c.order === 'chase') && c.stats.downhill < 78 && (c.currentCurvature > 0.12 || c.currentGrade < -0.02);
-        if (risky && c.slipTimer <= 0 && Math.random() < 0.012 * rain) {
+        const slipRate = 0.72 * rain;
+        if (risky && c.slipTimer <= 0 && Math.random() < 1 - Math.exp(-slipRate * sdt)) {
             c.slipTimer = 2;
             speed *= 0.72;
             showRadioToast(`🌧️ ${c.name} ıslak virajda kaydı! İniş (İNİ) statı kritik!`);
@@ -250,11 +252,13 @@ export function updateDynamicEvents(sdt: number, realDt: number): void {
     gameState.weatherBlend = lerp(gameState.weatherBlend, targetBlend, clamp(sdt / 3.4, 0, 1));
 
     const paveBoost = leader && sampleRoad(leader.progress).surface === 'pave' ? 1.85 : 1;
-    if (!gameState.playerPunctureUsed && leader && leader.progress > 0.22 && leader.progress < 0.70 && Math.random() < 0.0018 * paveBoost) {
+    const playerRate = 0.0055 * paveBoost;
+    const rivalRate = 0.0022 * paveBoost;
+    if (!gameState.playerPunctureUsed && leader && leader.progress > 0.22 && leader.progress < 0.70 && Math.random() < 1 - Math.exp(-playerRate * sdt)) {
         const players = getPlayerRiders().filter(c => !c.finished && c.mechanicalState === 'none');
         const pick = players.find(c => c.role === 'Lider') || players[0];
         if (pick) triggerPuncture(pick);
-    } else if (!gameState.rivalPunctureUsed && leader && leader.progress > 0.30 && leader.progress < 0.68 && Math.random() < 0.0007 * paveBoost) {
+    } else if (!gameState.rivalPunctureUsed && leader && leader.progress > 0.30 && leader.progress < 0.68 && Math.random() < 1 - Math.exp(-rivalRate * sdt)) {
         const rivals = gameState.cyclists.filter(c => !c.team.isPlayer && !c.finished && c.mechanicalState === 'none' && c.role === 'Lider');
         if (rivals[0]) triggerPuncture(rivals[0]);
     }

@@ -47,8 +47,14 @@ function defaultRoles(next: Strategy): Record<string, Role> {
     const sprinter = riders.find(r => r.role === 'Sprinter') || riders[2];
     nextRoles['anadolu_' + leader.num] = next === 'sprint' ? 'free' : 'leader';
     nextRoles['anadolu_' + sprinter.num] = 'sprint';
-    if (next === 'protect' || next === 'aggressive') {
+    if (next === 'protect') {
         riders.filter(r => r.role === 'Domestik').forEach(r => { nextRoles['anadolu_' + r.num] = 'protect'; });
+    }
+    if (next === 'aggressive') {
+        const escape = riders.find(r => r.role === 'Puncheur') || riders[3];
+        const helper = riders.find(r => r.role === 'Domestik') || riders[4];
+        nextRoles['anadolu_' + escape.num] = 'breakaway';
+        nextRoles['anadolu_' + helper.num] = 'protect';
     }
     if (next === 'breakaway') {
         const escape = riders.find(r => r.role === 'Puncheur') || riders[3];
@@ -138,7 +144,6 @@ function previewCourse(courseId: string): void {
 export function repeatCurrentCourse(): void {
     selectedCourseId = gameState.courseId;
     previewCourse(selectedCourseId);
-    spawnRaceEntities();
     applyRacePlan();
     gameState.raceLive = true;
     document.getElementById('briefing')?.classList.add('hidden');
@@ -194,9 +199,8 @@ export function bindBriefing(): void {
 
     document.getElementById('btn-start-race')?.addEventListener('click', () => {
         const leaderId = Object.entries(roles).find(([, role]) => role === 'leader')?.[0] || 'anadolu_01';
-        gameState.tacticPlan = { strategy, leaderId, roles, sectorId, sectorMode };
+        gameState.tacticPlan = { strategy, leaderId, roles: { ...roles }, sectorId, sectorMode };
         previewCourse(selectedCourseId);
-        spawnRaceEntities();
         applyRacePlan();
         gameState.raceLive = true;
         document.getElementById('briefing')?.classList.add('hidden');
