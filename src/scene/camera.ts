@@ -7,7 +7,13 @@ import { updateSkyDome } from './graphics';
 // ===================== KAMERA & GÖLGE TAKİBİ =====================
 export function updateCamera(dt: number): void {
     const targetObj = (gameState.followTeamCar && gameState.teamCar) ? gameState.teamCar.mesh : (gameState.selectedCyclist ? gameState.selectedCyclist.root : null);
-    if (!targetObj) return;
+    if (!targetObj) {
+        const start = sampleRoad(0.03);
+        gameState.camera!.position.set(start.pos.x + 18, start.pos.y + 28, start.pos.z + 24);
+        gameState.camera!.lookAt(start.pos);
+        updateSkyDome();
+        return;
+    }
 
     const prog = (gameState.followTeamCar && gameState.teamCar) ? gameState.teamCar!.progress : gameState.selectedCyclist!.progress;
     const road = sampleRoad(prog);

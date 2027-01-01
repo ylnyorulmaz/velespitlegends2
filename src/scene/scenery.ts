@@ -1,16 +1,15 @@
 import * as THREE from 'three';
-import { ROAD_WIDTH } from '../data/constants';
 import { clamp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import { sampleRoad } from './road';
-import { getTerrainY } from './world';
+import { addToCourse, getTerrainY } from './world';
 
 function addInstances(mesh: THREE.InstancedMesh): void {
     mesh.frustumCulled = false;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.instanceMatrix.needsUpdate = true;
-    gameState.scene!.add(mesh);
+    addToCourse(mesh);
 }
 
 export function buildRoadsideDetails(): void {
@@ -29,13 +28,11 @@ function buildPastureFences(): void {
     const dummy = new THREE.Object3D();
     const posts: THREE.Matrix4[] = [];
     const rails: THREE.Matrix4[] = [];
-    const halfW = ROAD_WIDTH * 0.5;
-
     pastures.forEach(p => {
         for (let i = 0; i <= 10; i++) {
             const t = clamp(p.t - 0.018 + i * 0.0036, 0.03, 0.97);
             const s = sampleRoad(t);
-            const dist = halfW + 3.4;
+            const dist = s.roadWidth * 0.5 + 3.4;
             const pos = s.pos.clone().addScaledVector(s.right, p.side * dist);
             pos.y = getTerrainY(s, pos.x, pos.z, dist);
             dummy.position.set(pos.x, pos.y + 0.55, pos.z);
@@ -47,7 +44,7 @@ function buildPastureFences(): void {
             if (i < 10) {
                 const nextT = clamp(p.t - 0.018 + (i + 1) * 0.0036, 0.03, 0.97);
                 const next = sampleRoad(nextT);
-                const nextPos = next.pos.clone().addScaledVector(next.right, p.side * dist);
+                const nextPos = next.pos.clone().addScaledVector(next.right, p.side * (next.roadWidth * 0.5 + 3.4));
                 nextPos.y = getTerrainY(next, nextPos.x, nextPos.z, dist);
                 const mid = pos.clone().lerp(nextPos, 0.5);
                 const span = pos.distanceTo(nextPos);
@@ -78,7 +75,6 @@ function buildCornerBarriers(): void {
     const colors: THREE.Color[] = [];
     const red = new THREE.Color(0xdc2626);
     const white = new THREE.Color(0xf8fafc);
-    const halfW = ROAD_WIDTH * 0.5;
     const samples = gameState.roadSamples;
 
     for (let i = 4; i < samples.length - 4; i += 3) {
@@ -89,7 +85,7 @@ function buildCornerBarriers(): void {
         const turn = prev.x * next.z - prev.z * next.x;
         const outside = turn >= 0 ? -1 : 1;
         const s = sampleRoad(sample.t);
-        const dist = halfW + 1.15;
+        const dist = s.roadWidth * 0.5 + 1.15;
         const pos = s.pos.clone().addScaledVector(s.right, outside * dist);
         pos.y = getTerrainY(s, pos.x, pos.z, dist);
         dummy.position.set(pos.x, pos.y + 0.42, pos.z);
@@ -142,5 +138,5 @@ function buildDistantHills(): void {
     geo.setIndex(indices);
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x7f9eae, roughness: 1, flatShading: true }));
-    gameState.scene!.add(mesh);
+    addToCourse(mesh);
 }

@@ -79,5 +79,15 @@ export const gameState = {
     photoFinishActive: false,
     photoFinishGap: 0,
     photoFinishHold: 0,
-    finishFlash: 0
+    finishFlash: 0,
+    courseId: 'anadolu_classic',
+    raceLive: false,
+    courseRoot: null as THREE.Group | null,
+    tacticPlan: null as null | {
+        strategy: 'protect' | 'breakaway' | 'sprint' | 'aggressive';
+        leaderId: string;
+        roles: Record<string, 'leader' | 'protect' | 'breakaway' | 'sprint' | 'free'>;
+        sectorId: string | null;
+        sectorMode: 'attack' | 'tempo' | null;
+    }
 };

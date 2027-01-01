@@ -11,6 +11,9 @@ import { updateHUD } from './ui/hud';
 import { bindRiderEffects, initEffects, updateEffects } from './scene/effects';
 import { bindSoundLifecycle, updateSoundscape } from './audio/soundEngine';
 import { applyEnvReflections, applyGraphicsQuality, buildEnvironmentMap, createSkyDome, loadGraphicsPreferences, updateFpsMeter } from './scene/graphics';
+import { bindBriefing, openBriefing } from './ui/briefing';
+import { setStageMetrics } from './data/constants';
+import { getCourse } from './data/courses';
 
 function initScene(): void {
     loadGraphicsPreferences();
@@ -49,6 +52,8 @@ function initScene(): void {
     gameState.scene.add(gameState.sunLight);
     gameState.scene.add(gameState.sunLight.target);
 
+    const course = getCourse(gameState.courseId);
+    setStageMetrics(course.distanceKm, course.worldLength, course.komProgress, course.sprintProgress);
     buildRoadSpline();
     createSkyDome();
     buildEnvironmentMap();
@@ -59,8 +64,10 @@ function initScene(): void {
     if (gameState.teamCar) applyEnvReflections(gameState.teamCar.mesh, 0.85);
     bindRiderEffects();
     bindEvents();
+    bindBriefing();
     bindSoundLifecycle();
     applyGraphicsQuality();
+    openBriefing();
 }
 
 function animate(): void {

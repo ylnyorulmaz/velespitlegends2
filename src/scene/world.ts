@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { STAGE_KM, ROAD_WIDTH, KOM_PROGRESS, INTERMEDIATE_SPRINT_PROGRESS } from '../data/constants';
+import { getCourse } from '../data/courses';
 import { clamp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import { sampleRoad } from './road';
-import { createAsphaltMaps, createGrassTexture, createBannerTexture } from './textures';
+import { createAsphaltMaps, createGrassTexture, createBannerTexture, createPaveTexture, createGravelTexture } from './textures';
 import { buildFlowersAndBushes, buildCowsAndCalves, buildSpectators } from './livingWorld';
 import { buildRoadsideDetails } from './scenery';
 
 // ===================== DÜNYA İNŞASI (YOL, ARAZİ, AĞAÇLAR, KEMERLER) =====================
-export function getTerrainY(roadSample: { pos: THREE.Vector3 }, worldX: number, worldZ: number, distFromRoad: number): number {
-    const halfW = ROAD_WIDTH * 0.5;
+export function getTerrainY(roadSample: { pos: THREE.Vector3; roadWidth?: number }, worldX: number, worldZ: number, distFromRoad: number): number {
+    const halfW = (roadSample.roadWidth ?? ROAD_WIDTH) * 0.5;
     if (distFromRoad <= halfW + 2.5) {
         return roadSample.pos.y - 0.28;
     }
@@ -18,36 +19,43 @@ export function getTerrainY(roadSample: { pos: THREE.Vector3 }, worldX: number, 
     return roadSample.pos.y - 0.25 + hill * factor;
 }
 
-export function buildWorld(): void {
-    // 1. Asfalt Yol Şeridi
-    const segs = 500;
-    const positions = [];
-    const uvs = [];
-    const indices = [];
-    const halfW = ROAD_WIDTH * 0.5;
+export function addToCourse(obj: THREE.Object3D): void {
+    (gameState.courseRoot || gameState.scene)!.add(obj);
+}
 
-    for (let i = 0; i <= segs; i++) {
-        const t = i / segs;
-        const s = sampleRoad(t);
-        const leftP = s.pos.clone().addScaledVector(s.right, -halfW);
-        const rightP = s.pos.clone().addScaledVector(s.right, halfW);
-        positions.push(leftP.x, leftP.y + 0.08, leftP.z);
-        positions.push(rightP.x, rightP.y + 0.08, rightP.z);
-        uvs.push(0, t);
-        uvs.push(1, t);
-        if (i < segs) {
-            const b = i * 2;
-            indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
-        }
+function disposeObject(root: THREE.Object3D): void {
+    root.traverse(obj => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+        const material = mesh.material;
+        if (Array.isArray(material)) material.forEach(item => item.dispose());
+        else if (material) material.dispose();
+    });
+}
+
+export function clearCourseWorld(): void {
+    if (!gameState.courseRoot || !gameState.scene) return;
+    gameState.scene.remove(gameState.courseRoot);
+    disposeObject(gameState.courseRoot);
+    gameState.courseRoot = null;
+    gameState.bushMesh = null;
+    gameState.flowerStemMesh = null;
+    gameState.flowerHeadMesh = null;
+    gameState.cows = [];
+    gameState.spectators = [];
+    gameState.windLines = [];
+    gameState.roadMaterial = null;
+}
+
+function surfaceMaterial(surface: 'asphalt' | 'pave' | 'gravel'): THREE.MeshStandardMaterial {
+    if (surface === 'pave') {
+        return new THREE.MeshStandardMaterial({ map: createPaveTexture(), roughness: 0.92, metalness: 0.02, bumpScale: 0.05 });
     }
-    const roadGeo = new THREE.BufferGeometry();
-    roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    roadGeo.setIndex(indices);
-    roadGeo.computeVertexNormals();
-
+    if (surface === 'gravel') {
+        return new THREE.MeshStandardMaterial({ map: createGravelTexture(), roughness: 0.96, metalness: 0 });
+    }
     const asphalt = createAsphaltMaps();
-    const roadMat = new THREE.MeshStandardMaterial({
+    return new THREE.MeshStandardMaterial({
         map: asphalt.map,
         roughnessMap: asphalt.roughnessMap,
         bumpMap: asphalt.bumpMap,
@@ -55,10 +63,58 @@ export function buildWorld(): void {
         roughness: 0.88,
         metalness: 0.05
     });
-    const roadMesh = new THREE.Mesh(roadGeo, roadMat);
-    roadMesh.receiveShadow = true;
-    gameState.roadMaterial = roadMat;
-    gameState.scene!.add(roadMesh);
+}
+
+function buildRoadMeshes(): void {
+    const segs = 500;
+    let runStart = 0;
+    let runSurface = sampleRoad(0).surface;
+    const flush = (end: number) => {
+        const positions: number[] = [];
+        const uvs: number[] = [];
+        const indices: number[] = [];
+        for (let i = runStart; i <= end; i++) {
+            const t = i / segs;
+            const s = sampleRoad(t);
+            const halfW = s.roadWidth * 0.5;
+            const leftP = s.pos.clone().addScaledVector(s.right, -halfW);
+            const rightP = s.pos.clone().addScaledVector(s.right, halfW);
+            positions.push(leftP.x, leftP.y + 0.08, leftP.z);
+            positions.push(rightP.x, rightP.y + 0.08, rightP.z);
+            uvs.push(0, t * 8);
+            uvs.push(1, t * 8);
+        }
+        for (let i = 0; i < end - runStart; i++) {
+            const b = i * 2;
+            indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        const mat = surfaceMaterial(runSurface);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.receiveShadow = true;
+        if (runSurface === 'asphalt') gameState.roadMaterial = mat;
+        addToCourse(mesh);
+    };
+
+    for (let i = 1; i <= segs; i++) {
+        const surface = sampleRoad(i / segs).surface;
+        if (surface !== runSurface || i === segs) {
+            flush(i);
+            runStart = i;
+            runSurface = surface;
+        }
+    }
+}
+
+export function buildWorld(): void {
+    clearCourseWorld();
+    gameState.courseRoot = new THREE.Group();
+    gameState.scene!.add(gameState.courseRoot);
+    buildRoadMeshes();
 
     // 2. Arazi (Yemyeşil çimen ve doğal tepecikler — +Y normal ve DoubleSide güvencesi)
     const tSegsZ = 240;
@@ -79,6 +135,7 @@ export function buildWorld(): void {
             const distFromRoad = Math.abs(lat);
 
             let y = s.pos.y - 0.35;
+            const halfW = s.roadWidth * 0.5;
             if (distFromRoad > halfW + 2.5) {
                 const factor = clamp((distFromRoad - (halfW + 2.5)) / 38, 0, 1);
                 const hill = Math.sin(worldX * 0.032) * Math.cos(worldZ * 0.025) * 14 + Math.sin(worldZ * 0.07) * 4;
@@ -112,7 +169,7 @@ export function buildWorld(): void {
     });
     const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
     terrainMesh.receiveShadow = true;
-    gameState.scene!.add(terrainMesh);
+    addToCourse(terrainMesh);
 
     // 3. Organik Ağaçlar (Meşe & Akdeniz Servisi)
     buildTrees();
@@ -129,8 +186,12 @@ export function buildWorld(): void {
     createArchAtProgress(KOM_PROGRESS, 'ZİRVE • KOM', '#b91c1c', '#ffffff', false);
     createArchAtProgress(0.992, 'FİNİŞ', '#0f172a', '#ffffff', true);
 
-    for (let km = 1; km <= 4; km++) {
+    for (let km = 1; km < STAGE_KM; km++) {
         createKmSignAtProgress(km / STAGE_KM, km + ' KM');
+    }
+    const course = getCourse(gameState.courseId);
+    if (course.id === 'trakya_pave') {
+        createArchAtProgress(KOM_PROGRESS, 'KÖY GEÇİŞİ', '#92400e', '#fef3c7', false);
     }
 
     // 5. Hafif Rüzgar Esintisi Çizgileri
@@ -140,7 +201,6 @@ export function buildWorld(): void {
 // ===================== ORGANİK AĞAÇLAR, KEMERLER & RÜZGAR =====================
 export function buildTrees(): void {
     gameState.trees = [];
-    const halfW = ROAD_WIDTH * 0.5;
     const dummy = new THREE.Object3D();
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d2e, roughness: 0.92 });
     const oakMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
@@ -162,7 +222,7 @@ export function buildTrees(): void {
         const t = 0.01 + (i / 210) * 0.98 + (Math.random() - 0.5) * 0.004;
         const s = sampleRoad(clamp(t, 0.01, 0.99));
         const side = (i % 2 === 0 ? 1 : -1) * (Math.random() < 0.88 ? 1 : -1);
-        const dist = halfW + 4.0 + Math.random() * 44;
+        const dist = s.roadWidth * 0.5 + 4.0 + Math.random() * 44;
         const pos = s.pos.clone().addScaledVector(s.right, side * dist);
         pos.y = getTerrainY(s, pos.x, pos.z, dist);
         const isCypress = Math.random() < 0.30;
@@ -221,7 +281,9 @@ export function buildTrees(): void {
     cypressMesh.frustumCulled = false;
     cypressMesh.instanceMatrix.needsUpdate = true;
 
-    gameState.scene!.add(trunkMesh, oakMesh, cypressMesh);
+    addToCourse(trunkMesh);
+    addToCourse(oakMesh);
+    addToCourse(cypressMesh);
 }
 
 export function createArchAtProgress(t: number, text: string, bgColor: string, textColor: string, isCheckered: boolean): void {
@@ -248,7 +310,7 @@ export function createArchAtProgress(t: number, text: string, bgColor: string, t
     arch.add(pL, pR, banner);
     arch.position.copy(s.pos);
     arch.lookAt(s.pos.clone().add(s.tan));
-    gameState.scene!.add(arch);
+    addToCourse(arch);
 }
 
 export function createKmSignAtProgress(t: number, label: string): void {
@@ -272,7 +334,7 @@ export function createKmSignAtProgress(t: number, label: string): void {
     const pos = s.pos.clone().addScaledVector(s.right, ROAD_WIDTH * 0.5 + 1.3);
     sign.position.copy(pos);
     sign.lookAt(pos.clone().add(s.tan));
-    gameState.scene!.add(sign);
+    addToCourse(sign);
 }
 
 export function buildWindParticles(): void {
@@ -292,7 +354,7 @@ export function buildWindParticles(): void {
             oz: (Math.random() - 0.5) * 64,
             spd: 0.75 + Math.random() * 0.55
         };
-        gameState.scene!.add(m);
+        addToCourse(m);
         gameState.windLines.push(m);
     }
 }

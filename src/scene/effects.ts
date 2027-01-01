@@ -48,6 +48,8 @@ let flyBottle: THREE.Group | null = null;
 let confettiMesh: THREE.InstancedMesh | null = null;
 let confettiDummy = new THREE.Object3D();
 let chalkBuilt = false;
+const chalkMeshes: THREE.Mesh[] = [];
+const dustSprites: THREE.Sprite[] = [];
 let rainPoints: THREE.Points | null = null;
 let rainPositions: Float32Array | null = null;
 const flashSprites: THREE.Sprite[] = [];
@@ -117,6 +119,17 @@ function placeChalk(progress: number, text: string, color: string, lateral: numb
     mesh.rotation.y = Math.atan2(road.tan.x, road.tan.z);
     mesh.rotation.x = -Math.PI / 2;
     gameState.scene!.add(mesh);
+    chalkMeshes.push(mesh);
+}
+
+export function resetCourseChalk(): void {
+    chalkMeshes.forEach(mesh => {
+        gameState.scene?.remove(mesh);
+        mesh.geometry.dispose();
+        (mesh.material as THREE.Material).dispose();
+    });
+    chalkMeshes.length = 0;
+    chalkBuilt = false;
 }
 
 export function initEffects(): void {
@@ -202,6 +215,23 @@ export function initEffects(): void {
     rainPoints = new THREE.Points(rainGeo, rainMat);
     rainPoints.visible = false;
     gameState.scene.add(rainPoints);
+
+    const dustCanvas = document.createElement('canvas');
+    dustCanvas.width = 32;
+    dustCanvas.height = 32;
+    const dctx = dustCanvas.getContext('2d')!;
+    const dustGrad = dctx.createRadialGradient(16, 16, 2, 16, 16, 15);
+    dustGrad.addColorStop(0, 'rgba(214, 190, 140, 0.7)');
+    dustGrad.addColorStop(1, 'rgba(214, 190, 140, 0)');
+    dctx.fillStyle = dustGrad;
+    dctx.fillRect(0, 0, 32, 32);
+    const dustTex = new THREE.CanvasTexture(dustCanvas);
+    for (let i = 0; i < 24; i++) {
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: dustTex, transparent: true, opacity: 0, depthWrite: false }));
+        sprite.visible = false;
+        gameState.scene.add(sprite);
+        dustSprites.push(sprite);
+    }
 
     for (let i = 0; i < 8; i++) {
         const sprite = makeGlowSprite('rgba(255, 255, 255, 0.95)', 2.2);
@@ -326,6 +356,20 @@ export function updateEffects(dt: number): void {
             attr.needsUpdate = true;
         }
     }
+
+    let dustUsed = 0;
+    for (let i = 0; i < gameState.cyclists.length && dustUsed < dustSprites.length; i++) {
+        const rider = gameState.cyclists[i];
+        if (rider.speed < 6 || sampleRoad(rider.progress).surface !== 'gravel') continue;
+        const sprite = dustSprites[dustUsed++];
+        const road = sampleRoad(rider.progress);
+        sprite.position.copy(rider.root.position).addScaledVector(road.tan, -0.8);
+        sprite.position.y += 0.25;
+        sprite.scale.setScalar(0.7 + (i % 3) * 0.15);
+        sprite.visible = true;
+        (sprite.material as THREE.SpriteMaterial).opacity = 0.28;
+    }
+    for (let i = dustUsed; i < dustSprites.length; i++) dustSprites[i].visible = false;
 
     flashTimer -= dt;
     if (gameState.photoFinishActive && flashTimer <= 0) {

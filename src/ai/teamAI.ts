@@ -1,4 +1,6 @@
 import { WORLD_LENGTH, KOM_PROGRESS } from '../data/constants';
+import { getCourse } from '../data/courses';
+import { sampleRoad } from '../scene/road';
 import { gameState } from '../state/gameState';
 import type { Cyclist } from '../scene/cyclist';
 import { getPelotonProgress, showRadioToast } from '../engine/orders';
@@ -137,6 +139,21 @@ function updateTeam(teamId: string, pelotonProg: number, leaderProg: number): vo
     const crossWind = Math.abs(Math.sin(gameState.windAngle));
     const strongCross = crossWind > 0.55 && gameState.windSpeedKmh >= 16;
     const nearKom = packProg > KOM_PROGRESS - 0.08 && packProg < KOM_PROGRESS + 0.02;
+    const course = getCourse(gameState.courseId);
+    const keySector = course.sectors.find(sector => sector.stars >= 5);
+    const approachingKey = !!keySector && packProg > keySector.startProgress - 0.04 && packProg < keySector.startProgress + 0.01;
+    if (approachingKey && leader && canRetask(leader, false)) {
+        const helper = freshest(riders.filter(c => c.role === 'Domestik' && c.yellowEffort > 30))[0];
+        if (helper) {
+            helper.order = 'pace';
+            helper.aiDecisionCooldown = 2.5;
+        }
+        leader.order = 'pace';
+        leader.aiDecisionCooldown = 2.2;
+    }
+    if (sampleRoad(packProg).surface === 'pave' && leader && leader.order === 'conserve') {
+        leader.order = 'pace';
+    }
 
     // Enerji biten markajı bırak
     riders.forEach(c => {

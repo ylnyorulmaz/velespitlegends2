@@ -8,6 +8,7 @@ import { setMasterVolume, syncMute, unlockAudio } from '../audio/soundEngine';
 import { selectCyclist, updateHUD, updateCommandButtonsUI } from './hud';
 import { setBreakawayRole, takeGel } from '../engine/tactics';
 import { cycleWeather, resolveCrisis, triggerPuncture } from '../engine/dynamicEvents';
+import { openBriefing } from './briefing';
 import type { Cyclist } from '../scene/cyclist';
 import { applyGraphicsQuality, setFpsVisible, type GraphicsQuality } from '../scene/graphics';
 
@@ -60,8 +61,8 @@ export function bindEvents(): void {
     });
 
     // Alt kontroller
-    document.getElementById('btn-restart')!.addEventListener('click', spawnRaceEntities);
-    document.getElementById('btn-finish-restart')!.addEventListener('click', spawnRaceEntities);
+    document.getElementById('btn-restart')!.addEventListener('click', () => openBriefing());
+    document.getElementById('btn-finish-restart')!.addEventListener('click', () => openBriefing());
 
     document.getElementById('btn-pause')!.addEventListener('click', togglePause);
     document.getElementById('btn-cam')!.addEventListener('click', cycleCamera);

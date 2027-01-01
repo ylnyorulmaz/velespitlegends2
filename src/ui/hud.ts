@@ -132,6 +132,10 @@ export function updateHUD(): void {
     const leader = gameState.cyclists.reduce((best, c) => (c.progress > best.progress ? c : best), gameState.cyclists[0]);
     const distKm = leader.progress * STAGE_KM;
     document.getElementById('hud-dist')!.textContent = distKm.toFixed(2);
+    const total = document.getElementById('hud-total');
+    if (total) total.textContent = '/ ' + STAGE_KM.toFixed(2) + ' km';
+    const mapKm = document.getElementById('map-km');
+    if (mapKm) mapKm.textContent = STAGE_KM.toFixed(1) + ' KM';
     document.getElementById('hud-rem')!.textContent = Math.max(0, STAGE_KM - distKm).toFixed(2) + ' km';
     document.getElementById('hud-progress')!.style.width = clamp(leader.progress * 100, 0, 100) + '%';
 
@@ -254,7 +258,9 @@ export function drawElevationProfile(focusRider: Cyclist): void {
         const y1 = h - 6 - (s1.pos.y / maxElev) * (h - 14);
 
         const g = s0.grade;
-        ctx.fillStyle = g > 0.05 ? 'rgba(239,68,68,0.68)'
+        ctx.fillStyle = s0.surface === 'pave' ? 'rgba(180,83,9,0.78)'
+                      : s0.surface === 'gravel' ? 'rgba(214,184,122,0.8)'
+                      : g > 0.05 ? 'rgba(239,68,68,0.68)'
                       : g > 0.025 ? 'rgba(249,115,22,0.62)'
                       : g < -0.02 ? 'rgba(56,189,248,0.5)'
                       : 'rgba(16,185,129,0.5)';
@@ -316,16 +322,19 @@ export function drawMiniMap(): void {
     });
 
     // Yol çizgisi
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
     ctx.lineWidth = 3.5;
     ctx.lineCap = 'round';
-    ctx.beginPath();
-    for (let i = 0; i < gameState.roadSamples.length; i += 6) {
-        const p = mapPt(gameState.roadSamples[i].pos);
-        if (i === 0) ctx.moveTo(p.x, p.y);
-        else ctx.lineTo(p.x, p.y);
+    for (let i = 0; i < gameState.roadSamples.length - 6; i += 6) {
+        const a = gameState.roadSamples[i];
+        const b = gameState.roadSamples[i + 6];
+        const p0 = mapPt(a.pos);
+        const p1 = mapPt(b.pos);
+        ctx.strokeStyle = a.surface === 'pave' ? 'rgba(180,83,9,0.9)' : a.surface === 'gravel' ? 'rgba(214,184,122,0.95)' : 'rgba(148, 163, 184, 0.7)';
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
     }
-    ctx.stroke();
 
     // S ve F işaretleri
     const pS = mapPt(gameState.roadSamples[0].pos);

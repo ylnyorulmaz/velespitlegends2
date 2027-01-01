@@ -11,10 +11,11 @@ import { awardFinishSprintPoints, gelDrainFactor, updateRaceTactics } from './ta
 import { startBottleHandoff } from '../scene/effects';
 import { playBottle, playVictory } from '../audio/soundEngine';
 import { applyMechanicalMotion, applyWeatherPhysics, heatDrinkThreshold, photoFinishSlow, recordFinish, shouldHoldFinishModal, updateDynamicEvents, updateTeamCarService } from './dynamicEvents';
+import { updateRacePlan } from './racePlan';
 
 // ===================== FİZİK, RÜZGAR & YAPAY ZEKA GÜNCELLEMESİ =====================
 export function updateSimulation(dt: number): void {
-    if (gameState.isPaused || gameState.raceFinished) return;
+    if (!gameState.raceLive || gameState.isPaused || gameState.raceFinished) return;
     const sdt = dt * gameState.simSpeed * photoFinishSlow();
     const prevRaceTime = gameState.raceTime;
     gameState.raceTime += sdt;
@@ -35,6 +36,7 @@ export function updateSimulation(dt: number): void {
 
     updateTeamAI(sdt);
     updateRaceTactics(sdt);
+    updateRacePlan();
 
     // Planlı atak kontrolü
     for (let i = 0; i < gameState.cyclists.length; i++) {
@@ -327,6 +329,20 @@ export function updateSimulation(dt: number): void {
         }
         if (c.bottleDrinkTimer > 0) c.bottleDrinkTimer -= sdt;
 
+        if (road.surface === 'pave') {
+            const cobbleSkill = (sRes * 0.45 + sFlat * 0.3 + sDown * 0.25);
+            baseSpeed -= 1.7 - cobbleSkill * 1.15;
+            yellowDrain += 1.15 - cobbleSkill * 0.45;
+        } else if (road.surface === 'gravel') {
+            baseSpeed -= 1.15 - sDown * 0.45;
+            if (road.curvature > 0.08) baseSpeed -= road.curvature * (1.1 - sDown * 0.7);
+            yellowDrain += 0.55;
+        }
+        if (road.roadWidth < 8.2 && c.progress < frontCut - 0.002) {
+            yellowDrain += 0.7;
+            targetLat *= 0.55;
+        }
+
         yellowDrain *= gelDrainFactor(c);
 
         // Enerji barlarını güncelle
@@ -363,7 +379,7 @@ export function updateSimulation(dt: number): void {
 
         // İlerleme & Yanal hareket
         c.progress = clamp(c.progress + (c.speed * sdt) / WORLD_LENGTH, 0, 0.999);
-        c.targetLateral = clamp(targetLat, -ROAD_WIDTH * 0.42, ROAD_WIDTH * 0.42);
+        c.targetLateral = clamp(targetLat, -road.roadWidth * 0.42, road.roadWidth * 0.42);
         c.lateral = lerp(c.lateral, c.targetLateral, clamp(sdt * 2.6, 0, 1));
 
         if (!c.finished && c.progress >= 0.992) {
@@ -391,8 +407,10 @@ export function updateSimulation(dt: number): void {
             const dx = a.lateral - b.lateral;
             if (Math.abs(dz) < 1.9 && Math.abs(dx) < 0.82) {
                 const push = (0.82 - Math.abs(dx)) * 0.5 * (dx >= 0 ? 1 : -1);
-                a.lateral = clamp(a.lateral + push * 0.45, -ROAD_WIDTH * 0.43, ROAD_WIDTH * 0.43);
-                b.lateral = clamp(b.lateral - push * 0.45, -ROAD_WIDTH * 0.43, ROAD_WIDTH * 0.43);
+                const limitA = sampleRoad(a.progress).roadWidth * 0.43;
+                const limitB = sampleRoad(b.progress).roadWidth * 0.43;
+                a.lateral = clamp(a.lateral + push * 0.45, -limitA, limitA);
+                b.lateral = clamp(b.lateral - push * 0.45, -limitB, limitB);
             }
         }
     }
@@ -406,6 +424,7 @@ export function updateSimulation(dt: number): void {
         const road = sampleRoad(c.progress);
         const worldPos = road.pos.clone().addScaledVector(road.right, c.lateral);
         worldPos.y += 0.08;
+        if (road.surface === 'pave') worldPos.y += Math.sin(performance.now() * 0.04 + c.index) * 0.028;
         c.root.position.copy(worldPos);
 
         // Yol yönüne ve eğimine oturt

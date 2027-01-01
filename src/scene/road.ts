@@ -1,37 +1,53 @@
 import * as THREE from 'three';
 import { WORLD_LENGTH } from '../data/constants';
+import { getCourse, sectorAt, type CourseDef, type SurfaceType } from '../data/courses';
 import { clamp, lerp } from '../engine/math';
 import { gameState } from '../state/gameState';
-// ===================== PARKUR & YÜKSEKLİK MODELİ =====================
+
 export function getElevationAtProgress(t: number): number {
-    const climb1 = Math.exp(-Math.pow((t - 0.54) / 0.16, 2)) * 34;
-    const climb2 = Math.exp(-Math.pow((t - 0.82) / 0.075, 2)) * 13;
-    const edgeFade = Math.sin(clamp(t, 0, 1) * Math.PI);
-    return (climb1 + climb2) * (0.2 + 0.8 * edgeFade);
+    const course = getCourse(gameState.courseId);
+    const points = course.waypoints;
+    const ct = clamp(t, 0, 1);
+    for (let i = 0; i < points.length - 1; i++) {
+        if (ct >= points[i].t && ct <= points[i + 1].t) {
+            const span = points[i + 1].t - points[i].t || 1;
+            return lerp(points[i].y, points[i + 1].y, (ct - points[i].t) / span);
+        }
+    }
+    return points[points.length - 1].y;
+}
+
+function widthAt(course: CourseDef, t: number): number {
+    const sector = sectorAt(course, t);
+    const blend = 0.012;
+    const prev = course.sectors.find(item => item.endProgress <= sector.startProgress && sector.startProgress - item.endProgress < 0.02);
+    if (prev && t < sector.startProgress + blend) {
+        const f = clamp((t - (sector.startProgress - blend)) / (blend * 2), 0, 1);
+        return lerp(prev.roadWidth, sector.roadWidth, f);
+    }
+    return sector.roadWidth;
 }
 
 export function buildRoadSpline(): void {
-    const pts = [];
-    const numCtrl = 46;
-    for (let i = 0; i <= numCtrl; i++) {
-        const t = i / numCtrl;
-        const z = -t * WORLD_LENGTH;
-        const x = Math.sin(t * Math.PI * 3.2) * 85 + Math.sin(t * Math.PI * 7.5) * 26;
-        const y = getElevationAtProgress(t);
-        pts.push(new THREE.Vector3(x, y, z));
-    }
+    const course = getCourse(gameState.courseId);
+    const pts = course.waypoints.map(point => new THREE.Vector3(point.x, point.y, -point.t * WORLD_LENGTH));
     gameState.roadCurve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
 
     gameState.roadSamples = [];
     const N = 600;
     for (let i = 0; i <= N; i++) {
         const t = i / N;
-        const pos = gameState.roadCurve!.getPoint(t);
-        const tan = gameState.roadCurve!.getTangent(t).normalize();
+        const pos = gameState.roadCurve.getPoint(t);
+        const tan = gameState.roadCurve.getTangent(t).normalize();
         const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
         const horizLen = Math.hypot(tan.x, tan.z) || 0.001;
         const grade = tan.y / horizLen;
-        gameState.roadSamples.push({ t, pos, tan, right, grade, curvature: 0 });
+        const sector = sectorAt(course, t);
+        gameState.roadSamples.push({
+            t, pos, tan, right, grade, curvature: 0,
+            roadWidth: widthAt(course, t),
+            surface: sector.surface
+        });
     }
     for (let i = 1; i < N; i++) {
         const prev = gameState.roadSamples[i - 1].tan;
@@ -54,5 +70,7 @@ export function sampleRoad(t: number) {
     const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
     const grade = lerp(a.grade, b.grade, frac);
     const curvature = lerp(a.curvature, b.curvature, frac);
-    return { pos, tan, right, grade, curvature };
+    const roadWidth = lerp(a.roadWidth, b.roadWidth, frac);
+    const surface: SurfaceType = frac < 0.5 ? a.surface : b.surface;
+    return { pos, tan, right, grade, curvature, roadWidth, surface };
 }

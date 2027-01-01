@@ -54,5 +54,5 @@ export function spawnRaceEntities(): void {
     bindRiderEffects();
     buildRosterDOM();
     selectCyclist(gameState.cyclists[0]);
-    showRadioToast('🏁 Etap başladı! Takımını yönetmek için telsiz komutlarını kullan.');
+    if (gameState.raceLive) showRadioToast('🏁 Etap başladı! Takımını yönetmek için telsiz komutlarını kullan.');
 }
