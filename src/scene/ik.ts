@@ -1,7 +1,15 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../engine/math';
 
-// ===================== 2-KEMİKLİ IK & ORGANİK BİSİKLETÇİ SINIFI =====================
+const _dir = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _down = new THREE.Vector3(0, -1, 0);
+const _toTarget = new THREE.Vector3();
+const _bendOrtho = new THREE.Vector3();
+const _mid = new THREE.Vector3();
+const _end = new THREE.Vector3();
+const _ik = { mid: _mid, end: _end };
+
 export function createTaperedLimb(rTop: number, rBot: number, len: number, mat: THREE.Material): THREE.Mesh {
     const pts = [];
     const segs = 8;
@@ -18,34 +26,33 @@ export function createTaperedLimb(rTop: number, rBot: number, len: number, mat: 
 }
 
 export function alignBone(group: THREE.Group, start: THREE.Vector3, end: THREE.Vector3): void {
-    const dir = new THREE.Vector3().subVectors(end, start);
-    const len = dir.length();
+    _dir.subVectors(end, start);
+    const len = _dir.length();
     group.position.copy(start);
     if (len > 0.0001) {
-        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.normalize());
-        group.quaternion.copy(q);
+        _q.setFromUnitVectors(_down, _dir.normalize());
+        group.quaternion.copy(_q);
     }
 }
 
 export function solveTwoBoneIK(rootPos: THREE.Vector3, targetPos: THREE.Vector3, len1: number, len2: number, bendDir: THREE.Vector3) {
-    const toTarget = new THREE.Vector3().subVectors(targetPos, rootPos);
+    _toTarget.subVectors(targetPos, rootPos);
     const maxDist = (len1 + len2) * 0.992;
     const minDist = Math.abs(len1 - len2) + 0.02;
-    const dist = clamp(toTarget.length(), minDist, maxDist);
-    const dir = toTarget.clone().normalize();
+    const dist = clamp(_toTarget.length(), minDist, maxDist);
+    _toTarget.normalize();
 
     const cosA = clamp((len1 * len1 + dist * dist - len2 * len2) / (2 * len1 * dist), -1, 1);
     const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
 
-    // bendDir'i dir'e dik hale getir
-    const bendOrtho = bendDir.clone().addScaledVector(dir, -bendDir.dot(dir));
-    if (bendOrtho.lengthSq() < 0.0001) bendOrtho.set(0, 0, 1);
-    bendOrtho.normalize();
+    _bendOrtho.copy(bendDir).addScaledVector(_toTarget, -bendDir.dot(_toTarget));
+    if (_bendOrtho.lengthSq() < 0.0001) _bendOrtho.set(0, 0, 1);
+    _bendOrtho.normalize();
 
-    const mid = rootPos.clone()
-        .addScaledVector(dir, len1 * cosA)
-        .addScaledVector(bendOrtho, len1 * sinA);
+    _mid.copy(rootPos)
+        .addScaledVector(_toTarget, len1 * cosA)
+        .addScaledVector(_bendOrtho, len1 * sinA);
 
-    const clampedEnd = rootPos.clone().addScaledVector(dir, dist);
-    return { mid, end: clampedEnd };
+    _end.copy(rootPos).addScaledVector(_toTarget, dist);
+    return _ik;
 }

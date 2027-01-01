@@ -21,7 +21,7 @@ function initScene(): void {
     gameState.scene = new THREE.Scene();
     gameState.scene.fog = new THREE.Fog(0x9bd7f0, 120, 420);
 
-    gameState.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 600);
+    gameState.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 1.0, 650);
 
     gameState.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     gameState.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -44,7 +44,7 @@ function initScene(): void {
     gameState.sunLight.shadow.mapSize.height = 1024;
     gameState.sunLight.shadow.camera.near = 10;
     gameState.sunLight.shadow.camera.far = 220;
-    const d = 65;
+    const d = 45;
     gameState.sunLight.shadow.camera.left = -d;
     gameState.sunLight.shadow.camera.right = d;
     gameState.sunLight.shadow.camera.top = d;
@@ -73,7 +73,7 @@ function animate(): void {
     requestAnimationFrame(animate);
     const now = performance.now();
     const rawDt = (now - gameState.lastFrameTime) / 1000;
-    const dt = Math.min(rawDt, 0.05);
+    const dt = Math.min(rawDt, 0.033);
     gameState.lastFrameTime = now;
 
     updateSimulation(dt);
@@ -83,7 +83,7 @@ function animate(): void {
     syncRiderBatches();
 
     gameState.uiAccumulator += dt;
-    if (gameState.uiAccumulator >= 0.08) {
+    if (gameState.uiAccumulator >= 0.1) {
         gameState.uiAccumulator = 0;
         updateHUD();
         updateBroadcast();

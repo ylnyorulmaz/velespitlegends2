@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { STAGE_KM, WORLD_LENGTH, ROAD_WIDTH, KOM_PROGRESS, FINISH_PROGRESS, speedToKmh, staminaClockScale } from '../data/constants';
 import { courseHasClimb, getCourse } from '../data/courses';
-import { clamp, lerp } from './math';
+import { clamp, damp, lerp } from './math';
 import { gameState } from '../state/gameState';
-import { sampleRoad } from '../scene/road';
+import { createRoadSample, sampleRoad } from '../scene/road';
 import { updateLivingWorld } from '../scene/livingWorld';
 import { getPlayerRiders, getPelotonProgress, showRadioToast } from './orders';
 import { updateCommandButtonsUI, openFinishModal } from '../ui/hud';
@@ -17,6 +17,17 @@ import { playFlammeBell } from '../audio/soundEngine';
 import { pushRadioLog, showFlammeBanner } from '../ui/broadcast';
 
 const protectToastAt = new Map<string, number>();
+const roadSample = createRoadSample();
+const limitSampleA = createRoadSample();
+const limitSampleB = createRoadSample();
+const poseSample = createRoadSample();
+const carSample = createRoadSample();
+const worldPos = new THREE.Vector3();
+const lookTarget = new THREE.Vector3();
+const carPos = new THREE.Vector3();
+const carLook = new THREE.Vector3();
+const windDummy = new THREE.Object3D();
+let poseFrame = 0;
 
 function planSprintRole(c: { id: string; team: { isPlayer: boolean }; role: string }): boolean {
     if (c.team.isPlayer && gameState.tacticPlan?.roles[c.id] === 'sprint') return true;
@@ -122,7 +133,7 @@ export function updateSimulation(dt: number): void {
     // Her bisikletçinin fiziğini güncelle
     for (let i = 0; i < gameState.cyclists.length; i++) {
         const c = gameState.cyclists[i];
-        const road = sampleRoad(c.progress);
+        const road = sampleRoad(c.progress, roadSample);
         c.currentGrade = road.grade;
         c.currentCurvature = road.curvature;
         const prevProgress = c.progress;
@@ -454,7 +465,7 @@ export function updateSimulation(dt: number): void {
 
         // İvmelenme (HIZ statı belirler)
         const accelRate = 1.6 + sAcc * 2.2;
-        c.speed = lerp(c.speed, baseSpeed, clamp(sdt * accelRate, 0, 1));
+        c.speed = damp(c.speed, baseSpeed, accelRate, sdt);
         c.speedKmh = Math.round(speedToKmh(c.speed));
         c.maxSpeedKmh = Math.max(c.maxSpeedKmh, c.speedKmh);
         if (!c.finished && c.progress > pelotonProg + 0.012) {
@@ -464,7 +475,7 @@ export function updateSimulation(dt: number): void {
         // İlerleme & Yanal hareket
         c.progress = clamp(c.progress + (c.speed * sdt) / WORLD_LENGTH, 0, 0.999);
         c.targetLateral = clamp(targetLat, -road.roadWidth * 0.42, road.roadWidth * 0.42);
-        c.lateral = lerp(c.lateral, c.targetLateral, clamp(sdt * 2.6, 0, 1));
+        c.lateral = damp(c.lateral, c.targetLateral, 2.6, sdt);
 
         if (!c.finished && c.progress >= FINISH_PROGRESS) {
             c.finished = true;
@@ -491,8 +502,8 @@ export function updateSimulation(dt: number): void {
             const dx = a.lateral - b.lateral;
             if (Math.abs(dz) < 1.9 && Math.abs(dx) < 0.82) {
                 const push = (0.82 - Math.abs(dx)) * 0.5 * (dx >= 0 ? 1 : -1);
-                const limitA = sampleRoad(a.progress).roadWidth * 0.43;
-                const limitB = sampleRoad(b.progress).roadWidth * 0.43;
+                const limitA = sampleRoad(a.progress, limitSampleA).roadWidth * 0.43;
+                const limitB = sampleRoad(b.progress, limitSampleB).roadWidth * 0.43;
                 a.lateral = clamp(a.lateral + push * 0.45, -limitA, limitA);
                 b.lateral = clamp(b.lateral - push * 0.45, -limitB, limitB);
             }
@@ -512,21 +523,24 @@ export function updateSimulation(dt: number): void {
     });
     sorted.forEach((c, idx) => { c.rank = idx + 1; });
 
+    poseFrame += 1;
     for (let i = 0; i < gameState.cyclists.length; i++) {
         const c = gameState.cyclists[i];
-        const road = sampleRoad(c.progress);
-        const worldPos = road.pos.clone().addScaledVector(road.right, c.lateral);
+        const road = sampleRoad(c.progress, poseSample);
+        worldPos.copy(road.pos).addScaledVector(road.right, c.lateral);
         worldPos.y += 0.08;
         if (road.surface === 'pave') worldPos.y += Math.sin(performance.now() * 0.04 + c.index) * 0.028;
         c.root.position.copy(worldPos);
 
-        // Yol yönüne ve eğimine oturt
-        const lookTarget = worldPos.clone().add(road.tan);
+        lookTarget.copy(worldPos).add(road.tan);
         c.root.lookAt(lookTarget);
 
-        // Peloton atak yapanı görünce hafifçe kafasını çevirsin
-        c.headTurn = lerp(c.headTurn, (c.order === 'conserve' && leaderProg > c.progress + 0.004) ? 0.25 : 0, clamp(sdt * 3, 0, 1));
-        c.updatePose(sdt);
+        c.headTurn = damp(c.headTurn, (c.order === 'conserve' && leaderProg > c.progress + 0.004) ? 0.25 : 0, 3, sdt);
+        const selected = gameState.selectedCyclist === c;
+        const cam = gameState.camera;
+        const farIk = !selected && !!cam && c.root.position.distanceToSquared(cam.position) > 45 * 45;
+        const fullIk = !farIk || ((c.index + poseFrame) % 2 === 0);
+        c.updatePose(sdt, fullIk);
     }
 
     // 3D Takım Arabasını güncelle (Pelotonun 26 birim arkasında)
@@ -535,16 +549,17 @@ export function updateSimulation(dt: number): void {
         if (!servicing) {
         const targetCarProg = clamp(pelotonProg - 28 / WORLD_LENGTH, 0.002, 0.96);
         const prevProg = gameState.teamCar!.progress;
-        gameState.teamCar!.progress = lerp(gameState.teamCar!.progress, targetCarProg, clamp(sdt * 1.4, 0, 1));
+        gameState.teamCar!.progress = damp(gameState.teamCar!.progress, targetCarProg, 1.4, sdt);
         gameState.teamCar!.speed = ((gameState.teamCar!.progress - prevProg) * WORLD_LENGTH) / Math.max(sdt, 0.001);
         gameState.teamCar!.lateral = 2.2;
         }
 
-        const carRoad = sampleRoad(gameState.teamCar!.progress);
-        const carPos = carRoad.pos.clone().addScaledVector(carRoad.right, gameState.teamCar!.lateral);
+        const carRoad = sampleRoad(gameState.teamCar!.progress, carSample);
+        carPos.copy(carRoad.pos).addScaledVector(carRoad.right, gameState.teamCar!.lateral);
         carPos.y += 0.08;
         gameState.teamCar.mesh.position.copy(carPos);
-        gameState.teamCar.mesh.lookAt(carPos.clone().add(carRoad.tan));
+        carLook.copy(carPos).add(carRoad.tan);
+        gameState.teamCar.mesh.lookAt(carLook);
 
         gameState.teamCar.wheels.forEach(w => { w.rotation.x += (gameState.teamCar!.speed / 0.36) * sdt; });
         const blink = Math.sin(performance.now() * 0.015) > 0;
@@ -561,7 +576,6 @@ export function updateSimulation(dt: number): void {
         const wdz = Math.cos(gameState.windAngle) * (gameState.windSpeedKmh * 0.85);
         const windMesh = gameState.windMesh;
         if (windMesh) {
-            const dummy = new THREE.Object3D();
             for (let i = 0; i < windMesh.count; i++) {
                 const data = windMesh.userData['w' + i] as { ox: number; oy: number; oz: number; spd: number };
                 data.ox += wdx * data.spd * sdt;
@@ -570,14 +584,14 @@ export function updateSimulation(dt: number): void {
                 if (data.ox < -32) data.ox += 64;
                 if (data.oz > 32) data.oz -= 64;
                 if (data.oz < -32) data.oz += 64;
-                dummy.position.set(
+                windDummy.position.set(
                     focusObj.position.x + data.ox,
                     focusObj.position.y + data.oy,
                     focusObj.position.z + data.oz
                 );
-                dummy.rotation.y = gameState.windAngle;
-                dummy.updateMatrix();
-                windMesh.setMatrixAt(i, dummy.matrix);
+                windDummy.rotation.y = gameState.windAngle;
+                windDummy.updateMatrix();
+                windMesh.setMatrixAt(i, windDummy.matrix);
             }
             windMesh.instanceMatrix.needsUpdate = true;
         }
