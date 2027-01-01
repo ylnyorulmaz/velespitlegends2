@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { gameState } from '../state/gameState';
 import { applyNatureDensity } from './livingWorld';
+import { applyRoadDetail } from './world';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
@@ -9,11 +10,14 @@ const FPS_KEY = 'pcm-show-fps';
 
 const PRESETS: Record<GraphicsQuality, { pixelRatio: number; shadows: boolean; shadowSize: number; density: number; fogFar: number; cameraFar: number; flowers: number; bushes: number; trees: number }> = {
     low: { pixelRatio: 1, shadows: false, shadowSize: 512, density: 0.25, fogFar: 360, cameraFar: 420, flowers: 0.25, bushes: 0.35, trees: 0.6 },
-    medium: { pixelRatio: 1.25, shadows: true, shadowSize: 1024, density: 0.75, fogFar: 560, cameraFar: 650, flowers: 0.75, bushes: 0.75, trees: 0.75 },
+    medium: { pixelRatio: 1.25, shadows: true, shadowSize: 1024, density: 0.85, fogFar: 560, cameraFar: 650, flowers: 0.85, bushes: 0.85, trees: 0.85 },
     high: { pixelRatio: 1.5, shadows: true, shadowSize: 2048, density: 1, fogFar: 860, cameraFar: 950, flowers: 1, bushes: 1, trees: 1 }
 };
 
 let envTexture: THREE.Texture | null = null;
+let reliefActive = false;
+let slowMs = 0;
+let recoverMs = 0;
 
 export function loadGraphicsPreferences(): void {
     const stored = localStorage.getItem(QUALITY_KEY);
@@ -24,6 +28,9 @@ export function loadGraphicsPreferences(): void {
 export function applyGraphicsQuality(quality: GraphicsQuality = gameState.graphicsQuality): void {
     gameState.graphicsQuality = quality;
     localStorage.setItem(QUALITY_KEY, quality);
+    reliefActive = false;
+    slowMs = 0;
+    recoverMs = 0;
     const preset = PRESETS[quality];
     const renderer = gameState.renderer;
     const camera = gameState.camera;
@@ -37,6 +44,8 @@ export function applyGraphicsQuality(quality: GraphicsQuality = gameState.graphi
     if (gameState.scene) gameState.scene.environment = quality === 'low' ? null : envTexture;
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = preset.shadows;
+    renderer.shadowMap.type = quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    renderer.shadowMap.needsUpdate = true;
     if (sun) {
         sun.castShadow = preset.shadows;
         sun.shadow.mapSize.set(preset.shadowSize, preset.shadowSize);
@@ -55,7 +64,33 @@ export function applyGraphicsQuality(quality: GraphicsQuality = gameState.graphi
     }
     applyNatureDensity(preset.density, preset.flowers, preset.bushes, preset.trees);
     if (gameState.windMesh) gameState.windMesh.count = quality === 'low' ? 15 : 36;
+    applyRoadDetail(quality);
     syncGraphicsUi();
+}
+
+export function noteFrameCost(rawDt: number): void {
+    if (gameState.graphicsQuality !== 'medium' || !gameState.renderer) return;
+    const frameMs = rawDt * 1000;
+    if (!reliefActive) {
+        slowMs = frameMs > 28 ? slowMs + frameMs : 0;
+        if (slowMs < 2000) return;
+        reliefActive = true;
+        recoverMs = 0;
+        gameState.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1));
+        gameState.renderer.setSize(window.innerWidth, window.innerHeight);
+        const sun = gameState.sunLight;
+        if (sun) {
+            sun.shadow.mapSize.set(512, 512);
+            const shadowMap = sun.shadow.map as THREE.WebGLRenderTarget | null;
+            if (shadowMap) {
+                shadowMap.dispose();
+                (sun.shadow as unknown as { map: null }).map = null;
+            }
+        }
+        return;
+    }
+    recoverMs = frameMs < 20 ? recoverMs + frameMs : 0;
+    if (recoverMs >= 2000) applyGraphicsQuality('medium');
 }
 
 export function setFpsVisible(visible: boolean): void {
@@ -80,10 +115,10 @@ export function createSkyDome(): void {
     canvas.height = 256;
     const ctx = canvas.getContext('2d')!;
     const grad = ctx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, '#1d4f91');
-    grad.addColorStop(0.45, '#6eb6e6');
-    grad.addColorStop(0.78, '#d7eef8');
-    grad.addColorStop(1, '#f4e6c8');
+    grad.addColorStop(0, '#245894');
+    grad.addColorStop(0.45, '#78b7e4');
+    grad.addColorStop(0.78, '#e4f1f6');
+    grad.addColorStop(1, '#f6e2bc');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 16, 256);
     const tex = new THREE.CanvasTexture(canvas);

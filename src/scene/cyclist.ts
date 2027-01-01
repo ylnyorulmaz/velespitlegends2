@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { TEAMS } from '../data/teams';
-import { clamp, lerp } from '../engine/math';
+import { clamp, damp, lerp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import { createJerseyTexture } from './textures';
 import { createTaperedLimb, alignBone, solveTwoBoneIK } from './ik';
@@ -98,6 +98,7 @@ export class Cyclist {
     draftLeader: Cyclist | null;
     currentGrade: number;
     currentCurvature: number;
+    cadenceSmooth: number;
     finished: boolean;
     finishTime: number;
     exactFinishTime: number;
@@ -182,6 +183,7 @@ export class Cyclist {
         this.draftLeader = null;
         this.currentGrade = 0;
         this.currentCurvature = 0;
+        this.cadenceSmooth = 6;
         this.finished = false;
         this.finishTime = 0;
         this.exactFinishTime = 0;
@@ -261,21 +263,23 @@ export class Cyclist {
             tubeGeometry([0, 0.34, -0.52], [0, 0.34, -0.02], 0.015),
             tubeGeometry([0, 0.34, -0.52], [0, 0.76, -0.19], 0.014)
         ], frameMat));
+        const bar = new THREE.CylinderGeometry(0.016, 0.016, 0.42, 8);
+        bar.rotateZ(Math.PI / 2);
+        bar.translate(0, 0.88, 0.42);
+        const leverL = new THREE.BoxGeometry(0.03, 0.07, 0.05);
+        leverL.translate(0.16, 0.84, 0.46);
+        const leverR = new THREE.BoxGeometry(0.03, 0.07, 0.05);
+        leverR.translate(-0.16, 0.84, 0.46);
         this.tiltGroup.add(mergedMesh([
             tubeGeometry([0, 0.34,  0.52], [0, 0.82,  0.34], 0.018),
-            tubeGeometry([0, 0.78, -0.20], [0, 0.92, -0.24], 0.016)
+            tubeGeometry([0, 0.78, -0.20], [0, 0.92, -0.24], 0.016),
+            bar, leverL, leverR
         ], darkMat));
 
         // Sele
         const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.24), darkMat);
         saddle.position.set(0, 0.94, -0.23);
         this.tiltGroup.add(saddle);
-
-        // Gidon (drop bar)
-        const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.42, 8), darkMat);
-        handlebar.rotation.z = Math.PI / 2;
-        handlebar.position.set(0, 0.88, 0.42);
-        this.tiltGroup.add(handlebar);
 
         // Aynakol & Krank
         this.crankGroup = new THREE.Group();
@@ -334,6 +338,10 @@ export class Cyclist {
         helmet.castShadow = true;
         this.headGroup.add(helmet);
 
+        const helmetStripe = new THREE.BoxGeometry(0.035, 0.02, 0.22);
+        helmetStripe.translate(0, 0.16, 0.04);
+        this.headGroup.add(mergedMesh([helmetStripe], helmetMat));
+
         // Gözlük
         const glasses = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.05, 0.06), darkMat);
         glasses.position.set(0, 0.08, 0.12);
@@ -384,8 +392,9 @@ export class Cyclist {
         this.frontWheel.rotation.x += wheelSpin;
         this.rearWheel.rotation.x += wheelSpin;
 
-        const cadence = clamp(5.2 + this.speed * 0.42, 4.5, 13.5);
-        this.crankAngle += cadence * sdt;
+        const cadenceTarget = clamp(5.2 + this.speed * 0.42, 4.5, 13.5);
+        this.cadenceSmooth = damp(this.cadenceSmooth, cadenceTarget, 6, sdt);
+        this.crankAngle += this.cadenceSmooth * sdt;
         this.crankGroup.rotation.x = this.crankAngle;
 
         // Ayağa kalkma (Atak yaparken veya dik yokuşta)
@@ -395,7 +404,8 @@ export class Cyclist {
         // Ayakta iken bisikleti sağa-sola ritmik yatır
         const rockAngle = Math.sin(this.crankAngle) * 0.14 * this.standBlend;
         const latLean = clamp((this.lateral - this.targetLateral) * 0.08, -0.18, 0.18);
-        this.tiltGroup.rotation.z = lerp(this.tiltGroup.rotation.z, rockAngle + latLean, clamp(sdt * 8, 0, 1));
+        const curveLean = -Math.sign(this.lateral || 0.001) * clamp(this.currentCurvature * 0.16, 0, 0.08);
+        this.tiltGroup.rotation.z = damp(this.tiltGroup.rotation.z, rockAngle + latLean + curveLean, 8, sdt);
 
         // Pelvis & Gövde pozisyonu
         const pelvisY = lerp(0.99, 1.13, this.standBlend) + Math.abs(Math.sin(this.crankAngle)) * 0.025 * this.standBlend;

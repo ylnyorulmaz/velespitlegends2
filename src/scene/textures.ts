@@ -49,12 +49,12 @@ export function createAsphaltMaps(): { map: THREE.CanvasTexture; roughnessMap: T
     rctx.fillRect(28, 0, 46, 512);
     rctx.fillRect(182, 0, 46, 512);
 
-    ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
-    ctx.fillRect(10, 0, 5, 512);
-    ctx.fillRect(241, 0, 5, 512);
-    ctx.fillStyle = 'rgba(251, 191, 36, 0.78)';
-    for (let y = 0; y < 512; y += 64) {
-        ctx.fillRect(126, y, 4, 34);
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+    ctx.fillRect(8, 0, 7, 512);
+    ctx.fillRect(241, 0, 7, 512);
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.88)';
+    for (let y = 0; y < 512; y += 56) {
+        ctx.fillRect(124, y, 7, 30);
     }
 
     return {
@@ -129,7 +129,7 @@ export function createGrassTexture(): THREE.CanvasTexture {
         const y = Math.random() * 512;
         const r = 18 + Math.random() * 48;
         const isLight = Math.random() > 0.45;
-        ctx.fillStyle = isLight ? 'rgba(118, 168, 68, 0.14)' : 'rgba(34, 68, 28, 0.16)';
+        ctx.fillStyle = isLight ? 'rgba(132, 184, 74, 0.22)' : 'rgba(28, 62, 24, 0.24)';
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
