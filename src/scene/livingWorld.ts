@@ -6,6 +6,7 @@ import type { Cow, Spectator } from '../types';
 import { createRoadSample, sampleRoad } from './road';
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addToCourse, getTerrainY } from './world';
+import { applyWindSway } from './windSway';
 import { playMooSound } from '../audio/proceduralAudio';
 
 const liveSample = createRoadSample();
@@ -121,7 +122,7 @@ export function buildFlowersAndBushes(): void {
     const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
     const stemMat = new THREE.MeshStandardMaterial({ color: 0x3b7a2c, roughness: 0.9 });
     const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
-    const bushColors = [new THREE.Color(0x2f6b2c), new THREE.Color(0x458035)];
+    const bushColors = [new THREE.Color(0x4d6840), new THREE.Color(0x5d7848)];
     const flowerPalette = [0xffffff, 0xfef08a, 0xef4444, 0xc084fc, 0xfb923c].map(col => new THREE.Color(col));
 
     const bushMatrices: THREE.Matrix4[] = [];
@@ -149,6 +150,7 @@ export function buildFlowersAndBushes(): void {
         }
     }
 
+    applyWindSway(bushMat);
     const bushMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.65, 0), bushMat, bushMatrices.length);
     bushMatrices.forEach((matrix, i) => {
         bushMesh.setMatrixAt(i, matrix);

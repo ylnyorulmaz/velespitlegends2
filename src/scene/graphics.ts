@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { gameState } from '../state/gameState';
 import { applyNatureDensity } from './livingWorld';
 import { applyRoadDetail } from './world';
+import { getSceneDrawCalls, syncBloom } from './bloom';
+import { setWindEnabled } from './windSway';
+import { setWetRoadEnabled } from './wetRoad';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 
@@ -65,6 +68,9 @@ export function applyGraphicsQuality(quality: GraphicsQuality = gameState.graphi
     applyNatureDensity(preset.density, preset.flowers, preset.bushes, preset.trees);
     if (gameState.windMesh) gameState.windMesh.count = quality === 'low' ? 15 : 36;
     applyRoadDetail(quality);
+    setWindEnabled(quality !== 'low');
+    setWetRoadEnabled(quality !== 'low');
+    syncBloom(quality);
     syncGraphicsUi();
 }
 
@@ -132,7 +138,14 @@ export function createSkyDome(): void {
     if (gameState.scene) gameState.scene.background = null;
 }
 
-const HEAT_TINT = new THREE.Color(0xffe0b0);
+const CLEAR_HORIZON = new THREE.Color(0xf6e2bc);
+const RAIN_HORIZON = new THREE.Color(0xb7c4c8);
+const HEAT_HORIZON = new THREE.Color(0xf0c27a);
+const horizonScratch = new THREE.Color();
+
+export function horizonColor(rain: number, heat: number): THREE.Color {
+    return horizonScratch.copy(CLEAR_HORIZON).lerp(RAIN_HORIZON, rain).lerp(HEAT_HORIZON, heat);
+}
 
 export function updateSkyDome(): void {
     const dome = gameState.skyDome;
@@ -144,8 +157,12 @@ export function updateSkyDome(): void {
     const rain = gameState.weather === 'rain' ? gameState.weatherBlend : 0;
     const heat = gameState.weather === 'heatwave' ? gameState.weatherBlend : 0;
     const mat = dome.material as THREE.MeshBasicMaterial;
-    mat.color.setRGB(1 - rain * 0.28, 1 - rain * 0.18, 1 - rain * 0.08);
-    if (heat > 0) mat.color.lerp(HEAT_TINT, heat * 0.45);
+    const horizon = horizonColor(rain, heat);
+    mat.color.setRGB(
+        horizon.r / CLEAR_HORIZON.r,
+        horizon.g / CLEAR_HORIZON.g,
+        horizon.b / CLEAR_HORIZON.b
+    );
 }
 
 export function buildEnvironmentMap(): void {
@@ -212,7 +229,7 @@ export function updateFpsMeter(dt: number): void {
     if (gameState.fpsElapsed < 0.4) return;
     const fps = Math.round(gameState.fpsFrames / gameState.fpsElapsed);
     const frameMs = (gameState.fpsElapsed / gameState.fpsFrames) * 1000;
-    const calls = gameState.renderer.info.render.calls;
+    const calls = gameState.graphicsQuality === 'high' ? getSceneDrawCalls() : gameState.renderer.info.render.calls;
     const el = document.getElementById('fps-meter');
     if (el) el.textContent = `FPS: ${fps} | ${frameMs.toFixed(1)}ms | DC: ${calls}`;
     gameState.fpsFrames = 0;
