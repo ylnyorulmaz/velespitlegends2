@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { INTERMEDIATE_SPRINT_PROGRESS, KOM_PROGRESS, ROAD_WIDTH } from '../data/constants';
 import { gameState } from '../state/gameState';
+import { applyWeatherLook } from '../engine/dynamicEvents';
 import type { Cyclist } from './cyclist';
 import { sampleRoad } from './road';
 
@@ -45,6 +46,10 @@ let flyBottle: THREE.Group | null = null;
 let confettiMesh: THREE.InstancedMesh | null = null;
 let confettiDummy = new THREE.Object3D();
 let chalkBuilt = false;
+let rainPoints: THREE.Points | null = null;
+let rainPositions: Float32Array | null = null;
+const flashSprites: THREE.Sprite[] = [];
+let flashTimer = 0;
 
 let handoffT = -1;
 let handoffFrom: Cyclist | null = null;
@@ -181,6 +186,37 @@ export function initEffects(): void {
         words.forEach(([p, text, color, lat]) => placeChalk(p, text, color, lat));
         chalkBuilt = true;
     }
+
+    const rainCount = 420;
+    rainPositions = new Float32Array(rainCount * 3);
+    for (let i = 0; i < rainCount; i++) {
+        rainPositions[i * 3] = (Math.random() - 0.5) * 36;
+        rainPositions[i * 3 + 1] = Math.random() * 16;
+        rainPositions[i * 3 + 2] = (Math.random() - 0.5) * 36;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+    const rainMat = new THREE.PointsMaterial({ color: 0xdbeafe, size: 0.08, transparent: true, opacity: 0.55, depthWrite: false });
+    rainPoints = new THREE.Points(rainGeo, rainMat);
+    rainPoints.visible = false;
+    gameState.scene.add(rainPoints);
+
+    const flashCanvas = document.createElement('canvas');
+    flashCanvas.width = 32;
+    flashCanvas.height = 32;
+    const fctx = flashCanvas.getContext('2d')!;
+    fctx.fillStyle = '#ffffff';
+    fctx.beginPath();
+    fctx.arc(16, 16, 12, 0, Math.PI * 2);
+    fctx.fill();
+    const flashTex = new THREE.CanvasTexture(flashCanvas);
+    for (let i = 0; i < 8; i++) {
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, transparent: true, opacity: 0, depthWrite: false }));
+        sprite.scale.set(1.4, 1.4, 1);
+        sprite.visible = false;
+        gameState.scene.add(sprite);
+        flashSprites.push(sprite);
+    }
 }
 
 export function bindRiderEffects(): void {
@@ -279,6 +315,40 @@ function riderFocus(c: Cyclist): boolean {
 export function updateEffects(dt: number): void {
     if (!gameState.scene || gameState.cyclists.length === 0) return;
     const sdt = dt * (gameState.isPaused ? 0 : gameState.simSpeed);
+    applyWeatherLook();
+
+    if (rainPoints && rainPositions) {
+        const raining = gameState.weather === 'rain' && gameState.weatherBlend > 0.05;
+        rainPoints.visible = raining;
+        if (raining) {
+            const focus = gameState.selectedCyclist?.root.position;
+            if (focus) rainPoints.position.set(focus.x, focus.y, focus.z);
+            for (let i = 0; i < rainPositions.length / 3; i++) {
+                rainPositions[i * 3 + 1] -= (8 + (i % 5)) * dt;
+                rainPositions[i * 3] += 1.6 * dt;
+                if (rainPositions[i * 3 + 1] < 0) rainPositions[i * 3 + 1] = 14;
+            }
+            const attr = rainPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+            attr.needsUpdate = true;
+        }
+    }
+
+    flashTimer -= dt;
+    if (gameState.photoFinishActive && flashTimer <= 0) {
+        flashTimer = 0.12 + Math.random() * 0.18;
+        const sprite = flashSprites.find(s => !s.visible) || flashSprites[0];
+        const finish = sampleRoad(0.992);
+        sprite.position.copy(finish.pos).addScaledVector(finish.right, (Math.random() - 0.5) * 8);
+        sprite.position.y += 1.2 + Math.random();
+        sprite.visible = true;
+        (sprite.material as THREE.SpriteMaterial).opacity = 0.9;
+    }
+    flashSprites.forEach(sprite => {
+        if (!sprite.visible) return;
+        const mat = sprite.material as THREE.SpriteMaterial;
+        mat.opacity -= dt * 4;
+        if (mat.opacity <= 0) sprite.visible = false;
+    });
 
     let slipUsed = 0;
     for (let i = 0; i < gameState.cyclists.length; i++) {

@@ -7,6 +7,7 @@ import { spawnRaceEntities } from '../engine/race';
 import { ensureAudio } from '../audio/proceduralAudio';
 import { selectCyclist, updateHUD, updateCommandButtonsUI } from './hud';
 import { setBreakawayRole, takeGel } from '../engine/tactics';
+import { cycleWeather, resolveCrisis, triggerPuncture } from '../engine/dynamicEvents';
 import type { Cyclist } from '../scene/cyclist';
 
 // ===================== ETKİLEŞİM & OLAY DİNLEYİCİLERİ =====================
@@ -32,6 +33,8 @@ export function bindEvents(): void {
         updateCommandButtonsUI();
         updateHUD();
     });
+    document.getElementById('crisis-helper')?.addEventListener('click', () => resolveCrisis(true));
+    document.getElementById('crisis-solo')?.addEventListener('click', () => resolveCrisis(false));
 
     // Planlı atak
     document.getElementById('btn-set-plan')!.addEventListener('click', () => {
@@ -94,6 +97,13 @@ export function bindEvents(): void {
         if (e.code === 'Space') { e.preventDefault(); togglePause(); }
         else if (e.key.toLowerCase() === 'c') cycleCamera();
         else if (e.key.toLowerCase() === 'h') toggleHUD();
+        else if (e.shiftKey && e.key.toLowerCase() === 'p') {
+            const rider = gameState.selectedCyclist;
+            if (rider) {
+                triggerPuncture(rider, true);
+            }
+        }
+        else if (e.shiftKey && e.key.toLowerCase() === 'w') cycleWeather();
         else if (e.key >= '1' && e.key <= '6') {
             const idx = parseInt(e.key, 10) - 1;
             const team = getPlayerRiders();

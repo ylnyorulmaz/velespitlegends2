@@ -52,6 +52,7 @@ export function buildWorld(): void {
     });
     const roadMesh = new THREE.Mesh(roadGeo, roadMat);
     roadMesh.receiveShadow = true;
+    gameState.roadMaterial = roadMat;
     gameState.scene!.add(roadMesh);
 
     // 2. Arazi (Yemyeşil çimen ve doğal tepecikler — +Y normal ve DoubleSide güvencesi)

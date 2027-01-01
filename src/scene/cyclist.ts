@@ -48,6 +48,11 @@ export class Cyclist {
     currentCurvature: number;
     finished: boolean;
     finishTime: number;
+    exactFinishTime: number;
+    mechanicalState: 'none' | 'puncture_stopping' | 'servicing' | 'chasing_back';
+    serviceTimer: number;
+    slipTimer: number;
+    helpArm: number;
     crankAngle: number;
     standBlend: number;
     headTurn: number;
@@ -121,6 +126,11 @@ export class Cyclist {
         this.currentCurvature = 0;
         this.finished = false;
         this.finishTime = 0;
+        this.exactFinishTime = 0;
+        this.mechanicalState = 'none';
+        this.serviceTimer = 0;
+        this.slipTimer = 0;
+        this.helpArm = 0;
 
         // Animasyon değişkenleri
         this.crankAngle = Math.random() * Math.PI * 2;
@@ -369,8 +379,18 @@ export class Cyclist {
         alignBone(this.uArmL, shL, armL.mid);
         alignBone(this.fArmL, armL.mid, armL.end);
 
-        const armR = solveTwoBoneIK(shR, gripR, this.upperArmLen, this.foreArmLen, elbowBend);
+        const help = this.mechanicalState === 'puncture_stopping' || this.mechanicalState === 'servicing';
+        this.helpArm = lerp(this.helpArm, help ? 1 : 0, clamp(sdt * 6, 0, 1));
+        const gripRHelp = gripR.clone();
+        if (this.helpArm > 0.01) {
+            gripRHelp.set(-0.28, 1.55, 0.05);
+        }
+        const armR = solveTwoBoneIK(shR, gripRHelp, this.upperArmLen, this.foreArmLen, elbowBend);
         alignBone(this.uArmR, shR, armR.mid);
         alignBone(this.fArmR, armR.mid, armR.end);
+
+        if (this.slipTimer > 0) {
+            this.tiltGroup.rotation.z += 0.42;
+        }
     }
 }
