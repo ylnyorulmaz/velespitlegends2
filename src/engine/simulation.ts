@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { STAGE_KM, WORLD_LENGTH, ROAD_WIDTH, KOM_PROGRESS } from '../data/constants';
+import { STAGE_KM, WORLD_LENGTH, ROAD_WIDTH, KOM_PROGRESS, FINISH_PROGRESS, speedToKmh, coursePaceScale } from '../data/constants';
+import { courseHasClimb, getCourse } from '../data/courses';
 import { clamp, lerp } from './math';
 import { gameState } from '../state/gameState';
 import { sampleRoad } from '../scene/road';
@@ -81,7 +82,7 @@ export function updateSimulation(dt: number): void {
         const prevProgress = c.progress;
 
         // KOM (Zirve) kontrolü
-        if (!gameState.komClaimed && c.progress >= KOM_PROGRESS) {
+        if (!gameState.komClaimed && courseHasClimb(getCourse(gameState.courseId)) && c.progress >= KOM_PROGRESS) {
             gameState.komClaimed = true;
             gameState.komWinner = c;
             playVictory();
@@ -166,9 +167,10 @@ export function updateSimulation(dt: number): void {
                 baseSpeed = distToCar > 3 ? 6.2 : gameState.teamCar!.speed;
                 targetLat = gameState.teamCar!.lateral - 1.4;
                 if (distToCar <= 3.2) {
-                    const take = Math.min(3, gameState.carBottles);
+                    const need = Math.max(0, 2 - c.bottles);
+                    const take = Math.min(need, gameState.carBottles);
                     gameState.carBottles = Math.max(0, gameState.carBottles - take);
-                    c.bottles = 2;
+                    c.bottles += take;
                     c.bidonPhase = 'returning';
                     gameState.activeCarStatus = 'Matara verildi';
                     showRadioToast(`🍾 ${c.name} takım arabasından mataraları aldı, gruba dönüyor!`);
@@ -376,13 +378,14 @@ export function updateSimulation(dt: number): void {
         yellowDrain *= gelDrainFactor(c);
 
         // Enerji barlarını güncelle
-        c.greenStamina = clamp(c.greenStamina - greenDrain * sdt, 0, 100);
-        c.yellowEffort = clamp(c.yellowEffort - yellowDrain * sdt, 0, 100);
+        const pace = coursePaceScale();
+        c.greenStamina = clamp(c.greenStamina - greenDrain * sdt * pace, 0, 100);
+        c.yellowEffort = clamp(c.yellowEffort - yellowDrain * sdt * pace, 0, 100);
         if (redDrain > 0) {
-            c.redExplosive = clamp(c.redExplosive - redDrain * sdt, 0, 100);
+            c.redExplosive = clamp(c.redExplosive - redDrain * sdt * pace, 0, 100);
         } else {
             // Kırmızı bar çok yavaş toparlanır
-            c.redExplosive = clamp(c.redExplosive + (0.45 + sRec * 0.35) * sdt, 0, 100);
+            c.redExplosive = clamp(c.redExplosive + (0.45 + sRec * 0.35) * sdt * pace, 0, 100);
         }
 
         const accordion = !c.finished && (road.curvature > 0.14 || road.grade > 0.035) && (c.order === 'conserve' || c.order === 'pace');
@@ -405,18 +408,18 @@ export function updateSimulation(dt: number): void {
         // İvmelenme (HIZ statı belirler)
         const accelRate = 1.6 + sAcc * 2.2;
         c.speed = lerp(c.speed, baseSpeed, clamp(sdt * accelRate, 0, 1));
-        c.speedKmh = Math.round(c.speed * 3.55);
+        c.speedKmh = Math.round(speedToKmh(c.speed));
         c.maxSpeedKmh = Math.max(c.maxSpeedKmh, c.speedKmh);
         if (!c.finished && c.progress > pelotonProg + 0.012) {
-            c.breakawayKm += (c.speed * sdt) / WORLD_LENGTH * STAGE_KM;
+            c.breakawayKm += (c.speed * sdt * coursePaceScale()) / WORLD_LENGTH * STAGE_KM;
         }
 
         // İlerleme & Yanal hareket
-        c.progress = clamp(c.progress + (c.speed * sdt) / WORLD_LENGTH, 0, 0.999);
+        c.progress = clamp(c.progress + (c.speed * sdt * coursePaceScale()) / WORLD_LENGTH, 0, 0.999);
         c.targetLateral = clamp(targetLat, -road.roadWidth * 0.42, road.roadWidth * 0.42);
         c.lateral = lerp(c.lateral, c.targetLateral, clamp(sdt * 2.6, 0, 1));
 
-        if (!c.finished && c.progress >= 0.992) {
+        if (!c.finished && c.progress >= FINISH_PROGRESS) {
             c.finished = true;
             recordFinish(c, prevProgress, prevRaceTime, sdt);
             gameState.finishList.push(c);
@@ -492,15 +495,6 @@ export function updateSimulation(dt: number): void {
         gameState.teamCar.beaconMat.color.setHex(blink ? 0xfbbf24 : 0xd97706);
     }
 
-    // Ağaçların rüzgarda hafif salınımı
-    const tNow = performance.now() * 0.0015;
-    for (let i = 0; i < gameState.trees.length; i++) {
-        const tr = gameState.trees[i];
-        if (tr.userData.crown) {
-            tr.userData.crown.rotation.z = Math.sin(tNow + tr.userData.swayPhase) * 0.032 * (gameState.windSpeedKmh / 16);
-        }
-    }
-
     // İnekler, buzağılar ve seyircilerin canlı animasyonları
     updateLivingWorld(sdt);
 
@@ -509,20 +503,27 @@ export function updateSimulation(dt: number): void {
     if (focusObj) {
         const wdx = Math.sin(gameState.windAngle) * (gameState.windSpeedKmh * 0.85);
         const wdz = Math.cos(gameState.windAngle) * (gameState.windSpeedKmh * 0.85);
-        for (let i = 0; i < gameState.windLines.length; i++) {
-            const wl = gameState.windLines[i];
-            wl.userData.ox += wdx * wl.userData.spd * sdt;
-            wl.userData.oz += wdz * wl.userData.spd * sdt;
-            if (wl.userData.ox > 32) wl.userData.ox -= 64;
-            if (wl.userData.ox < -32) wl.userData.ox += 64;
-            if (wl.userData.oz > 32) wl.userData.oz -= 64;
-            if (wl.userData.oz < -32) wl.userData.oz += 64;
-            wl.position.set(
-                focusObj.position.x + wl.userData.ox,
-                focusObj.position.y + wl.userData.oy,
-                focusObj.position.z + wl.userData.oz
-            );
-            wl.rotation.y = gameState.windAngle;
+        const windMesh = gameState.windMesh;
+        if (windMesh) {
+            const dummy = new THREE.Object3D();
+            for (let i = 0; i < windMesh.count; i++) {
+                const data = windMesh.userData['w' + i] as { ox: number; oy: number; oz: number; spd: number };
+                data.ox += wdx * data.spd * sdt;
+                data.oz += wdz * data.spd * sdt;
+                if (data.ox > 32) data.ox -= 64;
+                if (data.ox < -32) data.ox += 64;
+                if (data.oz > 32) data.oz -= 64;
+                if (data.oz < -32) data.oz += 64;
+                dummy.position.set(
+                    focusObj.position.x + data.ox,
+                    focusObj.position.y + data.oy,
+                    focusObj.position.z + data.oz
+                );
+                dummy.rotation.y = gameState.windAngle;
+                dummy.updateMatrix();
+                windMesh.setMatrixAt(i, dummy.matrix);
+            }
+            windMesh.instanceMatrix.needsUpdate = true;
         }
     }
 }

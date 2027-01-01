@@ -4,6 +4,38 @@ import { clamp, lerp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import { createJerseyTexture } from './textures';
 import { createTaperedLimb, alignBone, solveTwoBoneIK } from './ik';
+import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+function mergedMesh(geometries: THREE.BufferGeometry[], material: THREE.Material): THREE.Mesh {
+    const merged = BufferGeometryUtils.mergeBufferGeometries(geometries, false);
+    geometries.forEach(geo => geo.dispose());
+    const mesh = new THREE.Mesh(merged || new THREE.BufferGeometry(), material);
+    mesh.castShadow = true;
+    return mesh;
+}
+
+function shouldersMeshSetup(group: THREE.Group, torsoMesh: THREE.Mesh, jerseyMat: THREE.Material): void {
+    const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), jerseyMat);
+    shoulders.position.set(0, 0.46, 0);
+    shoulders.scale.set(1.28, 0.65, 0.78);
+    shoulders.updateMatrix();
+    const torsoGeo = torsoMesh.geometry.clone();
+    torsoGeo.applyMatrix4(torsoMesh.matrix);
+    const shoulderGeo = shoulders.geometry.clone();
+    shoulderGeo.applyMatrix4(shoulders.matrix);
+    group.add(mergedMesh([torsoGeo, shoulderGeo], jerseyMat));
+}
+
+function tubeGeometry(p1: number[], p2: number[], r: number): THREE.BufferGeometry {
+    const v1 = new THREE.Vector3(p1[0], p1[1], p1[2]);
+    const v2 = new THREE.Vector3(p2[0], p2[1], p2[2]);
+    const dir = new THREE.Vector3().subVectors(v2, v1);
+    const geo = new THREE.CylinderGeometry(r, r, dir.length(), 7);
+    const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    const mid = v1.clone().addScaledVector(dir, 0.5);
+    geo.applyMatrix4(new THREE.Matrix4().compose(mid, quat, new THREE.Vector3(1, 1, 1)));
+    return geo;
+}
 
 export class Cyclist {
     id: string;
@@ -188,13 +220,13 @@ export class Cyclist {
             tire.castShadow = true;
             const rim = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.015, 6, 20), rimMat);
             rim.rotation.y = Math.PI / 2;
-            // Jant telleri
+            const spokeGeos: THREE.BufferGeometry[] = [];
             for (let k = 0; k < 4; k++) {
-                const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.58, 4), rimMat);
-                spoke.rotation.x = (k * Math.PI) / 4;
-                wg.add(spoke);
+                const spoke = new THREE.CylinderGeometry(0.006, 0.006, 0.58, 4);
+                spoke.rotateX((k * Math.PI) / 4);
+                spokeGeos.push(spoke);
             }
-            wg.add(tire, rim);
+            wg.add(mergedMesh(spokeGeos, rimMat), tire, rim);
             return wg;
         };
 
@@ -202,25 +234,17 @@ export class Cyclist {
         this.rearWheel = makeWheel(-0.52);
         this.tiltGroup.add(this.frontWheel, this.rearWheel);
 
-        // Kadro boruları
-        const addTube = (p1: number[], p2: number[], r: number, mat: THREE.Material) => {
-            const v1 = new THREE.Vector3(...p1);
-            const v2 = new THREE.Vector3(...p2);
-            const dir = new THREE.Vector3().subVectors(v2, v1);
-            const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, dir.length(), 7), mat);
-            mesh.position.copy(v1).addScaledVector(dir, 0.5);
-            mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-            mesh.castShadow = true;
-            this.tiltGroup.add(mesh);
-        };
-
-        addTube([0, 0.34, -0.02], [0, 0.78, -0.20], 0.022, frameMat); // Seat tube
-        addTube([0, 0.34, -0.02], [0, 0.76,  0.34], 0.024, frameMat); // Down tube
-        addTube([0, 0.78, -0.20], [0, 0.80,  0.34], 0.020, frameMat); // Top tube
-        addTube([0, 0.34, -0.52], [0, 0.34, -0.02], 0.015, frameMat); // Chain stay
-        addTube([0, 0.34, -0.52], [0, 0.76, -0.19], 0.014, frameMat); // Seat stay
-        addTube([0, 0.34,  0.52], [0, 0.82,  0.34], 0.018, darkMat);  // Front fork
-        addTube([0, 0.78, -0.20], [0, 0.92, -0.24], 0.016, darkMat);  // Seat post
+        this.tiltGroup.add(mergedMesh([
+            tubeGeometry([0, 0.34, -0.02], [0, 0.78, -0.20], 0.022),
+            tubeGeometry([0, 0.34, -0.02], [0, 0.76,  0.34], 0.024),
+            tubeGeometry([0, 0.78, -0.20], [0, 0.80,  0.34], 0.020),
+            tubeGeometry([0, 0.34, -0.52], [0, 0.34, -0.02], 0.015),
+            tubeGeometry([0, 0.34, -0.52], [0, 0.76, -0.19], 0.014)
+        ], frameMat));
+        this.tiltGroup.add(mergedMesh([
+            tubeGeometry([0, 0.34,  0.52], [0, 0.82,  0.34], 0.018),
+            tubeGeometry([0, 0.78, -0.20], [0, 0.92, -0.24], 0.016)
+        ], darkMat));
 
         // Sele
         const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.24), darkMat);
@@ -268,12 +292,8 @@ export class Cyclist {
         torsoMesh.position.set(0, 0.25, 0);
         torsoMesh.scale.set(1.18, 1.0, 0.75);
         torsoMesh.castShadow = true;
-        this.torsoGroup.add(torsoMesh);
-
-        const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), jerseyMat);
-        shoulders.position.set(0, 0.46, 0);
-        shoulders.scale.set(1.28, 0.65, 0.78);
-        this.torsoGroup.add(shoulders);
+        torsoMesh.updateMatrix();
+        shouldersMeshSetup(this.torsoGroup, torsoMesh, jerseyMat);
 
         // Boyun, kafa & aero kask
         this.headGroup = new THREE.Group();
@@ -325,6 +345,15 @@ export class Cyclist {
         this.uArmR = new THREE.Group(); this.uArmR.add(createTaperedLimb(0.052, 0.040, this.upperArmLen, jerseyMat));
         this.fArmR = new THREE.Group(); this.fArmR.add(createTaperedLimb(0.038, 0.028, this.foreArmLen, skinMat));
         this.tiltGroup.add(this.uArmL, this.fArmL, this.uArmR, this.fArmR);
+
+        this.root.traverse(obj => {
+            const mesh = obj as THREE.Mesh;
+            if (!mesh.isMesh || mesh === this.selectRing) return;
+            const material = mesh.material as THREE.MeshStandardMaterial;
+            if (material.map) return;
+            const count = mesh.geometry.getAttribute('position')?.count || 0;
+            mesh.userData.batch = `${mesh.geometry.type}:${count}:${material.metalness}:${material.roughness}`;
+        });
     }
 
     updatePose(sdt: number): void {

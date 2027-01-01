@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <script type="module" crossorigin src="./assets/index-BgNE0ASn.js"></script>
+  <script type="module" crossorigin src="./assets/index-CoJfk1br.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-CrtNHv6L.css">
 </head>
 <body>
@@ -45,7 +45,6 @@
     <!-- 3D Sahne Kapsayıcısı -->
     <div id="canvas-container"></div>
     <div id="vignette" class="pointer-events-none fixed inset-0 z-10"></div>
-    <div id="fps-meter" class="hidden pointer-events-none fixed top-3 left-3 z-30 rounded-lg bg-slate-950/70 px-2 py-1 font-mono text-[11px] font-bold text-emerald-300">FPS: -- | DC: --</div>
     <div id="photo-flash" class="pointer-events-none fixed inset-0 z-30 bg-white opacity-0"></div>
 
     <!-- 3D ÜSTÜ CANLI YÜZEN ETİKET (Seçili Bisikletçi) -->
@@ -69,11 +68,12 @@
     </div>
 
     <!-- ÜST ORTA: Yarış Durumu, Rüzgar Pusulası, Kaçış Farkı ve Telsiz Bildirimi -->
-    <div class="hud-element fixed top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 w-[92vw] max-w-2xl pointer-events-none">
+    <div class="hud-element fixed top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 w-[min(92vw,calc(100vw-540px))] max-w-lg xl:max-w-2xl pointer-events-none">
         <div class="glass-panel rounded-2xl px-3.5 py-2 text-white w-full pointer-events-auto">
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div class="flex items-center gap-2">
                     <span class="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 font-black text-[10px] tracking-wider">ETAP 1</span>
+                    <span id="fps-meter" class="hidden rounded-md bg-slate-950/70 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300">FPS: -- | DC: --</span>
                     <span class="font-extrabold text-white"><span id="hud-dist">0.00</span> <span id="hud-total" class="text-slate-400 font-semibold">/ 5.50 km</span></span>
                     <span class="hidden sm:inline text-[11px] text-slate-400">&bull; Kalan: <strong id="hud-rem" class="text-emerald-300">5.50 km</strong></span>
                 </div>
@@ -116,7 +116,7 @@
     <div id="three-km-badge" class="hidden pointer-events-none fixed top-16 right-3 z-20 rounded-lg bg-emerald-700/85 px-2 py-1 text-[10px] font-black text-white">🛡️ 3 KM KURALI AKTİF</div>
 
     <!-- SOL PANEL: Oyuncu Takımı Kadrosu (6 Bisikletçi) ve Telsiz Komutları -->
-    <div class="hud-element fixed top-[168px] left-3 z-20 w-[252px] sm:w-[286px] max-h-[calc(100vh-250px)] flex flex-col gap-2">
+    <div class="hud-element fixed top-[148px] left-3 z-20 w-[252px] sm:w-[260px] max-h-[calc(100vh-230px)] overflow-y-auto custom-scroll flex flex-col gap-2 pb-2">
         <!-- Takım Kadrosu -->
         <div class="glass-panel rounded-2xl p-2.5 text-white flex flex-col overflow-hidden">
             <div class="flex items-center justify-between mb-1.5 px-0.5">
@@ -199,9 +199,9 @@
         </div>
     </div>
 
-    <!-- SAĞ ÜST: Sekmeli Kompakt Telemetri, 10 Stat & Takımlar -->
-    <div class="hud-element fixed top-20 sm:top-4 right-3 z-20 hidden md:flex flex-col gap-2 w-64">
-        <div class="glass-panel rounded-2xl p-2.5 text-white">
+    <!-- SAĞ: Telemetri, eğim profili ve harita -->
+    <div class="hud-element fixed top-3 bottom-3 right-3 z-20 flex flex-col justify-between gap-2 w-[250px] pointer-events-none">
+        <div class="glass-panel rounded-2xl p-2 text-white pointer-events-auto max-h-[46vh] overflow-y-auto custom-scroll hidden md:block">
             <div class="grid grid-cols-3 gap-1 mb-2">
                 <button data-rtab="telemetry" class="tab-btn active border border-white/10 rounded-lg py-1 text-[10px] font-extrabold">Telemetri</button>
                 <button data-rtab="stats" class="tab-btn border border-white/10 rounded-lg py-1 text-[10px] font-extrabold text-slate-300">10 Stat</button>
@@ -303,26 +303,25 @@
                 </div>
             </div>
         </div>
-    </div>
 
-    <!-- SAĞ ALT: Eğim Profili ve Etap Mini Map -->
-    <div class="hud-element fixed bottom-16 sm:bottom-4 right-3 z-20 flex flex-col gap-2 items-end">
+        <div class="flex flex-col gap-2 items-end pointer-events-auto pb-14">
         <!-- Yükseklik & Eğim Profili -->
-        <div class="glass-panel rounded-2xl p-2 w-52 sm:w-64">
+        <div class="glass-panel rounded-2xl p-2 w-full">
             <div class="flex items-center justify-between text-[10px] font-extrabold mb-1 px-0.5">
                 <span class="text-slate-300 uppercase tracking-wider">⛰️ Eğim Profili</span>
                 <span id="profile-grade-badge" class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">0.0%</span>
             </div>
-            <canvas id="elev-canvas" width="240" height="68" class="w-full h-[64px] rounded-lg bg-slate-950/60"></canvas>
+            <canvas id="elev-canvas" width="240" height="56" class="w-full h-[52px] rounded-lg bg-slate-950/60"></canvas>
         </div>
 
         <!-- Mini Map -->
-        <div class="glass-panel rounded-2xl p-2 w-52 sm:w-64">
+        <div class="glass-panel rounded-2xl p-2 w-full">
             <div class="flex items-center justify-between text-[10px] font-extrabold mb-1 px-0.5">
                 <span class="text-slate-300 uppercase tracking-wider">🗺️ Etap Haritası</span>
                 <span id="map-km" class="text-amber-300">5.5 KM</span>
             </div>
-            <canvas id="minimap-canvas" width="240" height="120" class="w-full h-[110px] rounded-lg bg-slate-950/65"></canvas>
+            <canvas id="minimap-canvas" width="240" height="96" class="w-full h-[88px] rounded-lg bg-slate-950/65"></canvas>
+        </div>
         </div>
     </div>
 

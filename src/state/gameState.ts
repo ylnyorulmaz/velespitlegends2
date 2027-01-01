@@ -22,6 +22,7 @@ export const gameState = {
     fpsFrames: 0,
     fpsElapsed: 0,
     windLines: [] as THREE.Mesh[],
+    windMesh: null as THREE.InstancedMesh | null,
     cows: [] as Cow[],
     spectators: [] as Spectator[],
     audioCtx: null as AudioContext | null,
@@ -100,6 +101,7 @@ export const gameState = {
     planFlags: {
         earlyBreakawayDone: false,
         sectorLeadInDone: false,
+        sectorLeadInReleased: false,
         sectorAttackDone: false,
         autoTrainDone: false
     }

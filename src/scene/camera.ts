@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../engine/math';
 import { gameState } from '../state/gameState';
+import { FINISH_PROGRESS } from '../data/constants';
 import { sampleRoad } from './road';
 import { updateSkyDome } from './graphics';
 
@@ -46,7 +47,7 @@ export function updateCamera(dt: number): void {
     if (gameState.photoFinishActive) {
         desiredPos.addScaledVector(road.right, 7.5);
         desiredPos.y -= 1.2;
-        desiredLook.copy(sampleRoad(0.992).pos);
+        desiredLook.copy(sampleRoad(FINISH_PROGRESS).pos);
         desiredLook.y += 1.1;
     }
 

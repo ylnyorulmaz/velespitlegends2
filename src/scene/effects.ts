@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { INTERMEDIATE_SPRINT_PROGRESS, KOM_PROGRESS, ROAD_WIDTH } from '../data/constants';
+import { INTERMEDIATE_SPRINT_PROGRESS, KOM_PROGRESS, ROAD_WIDTH, FINISH_PROGRESS } from '../data/constants';
+import { courseHasClimb, getCourse } from '../data/courses';
 import { gameState } from '../state/gameState';
 import { applyWeatherLook } from '../engine/dynamicEvents';
 import type { Cyclist } from './cyclist';
@@ -375,7 +376,7 @@ export function updateEffects(dt: number): void {
     if (gameState.photoFinishActive && flashTimer <= 0) {
         flashTimer = 0.12 + Math.random() * 0.18;
         const sprite = flashSprites.find(s => !s.visible) || flashSprites[0];
-        const finish = sampleRoad(0.992);
+        const finish = sampleRoad(FINISH_PROGRESS);
         sprite.position.copy(finish.pos).addScaledVector(finish.right, (Math.random() - 0.5) * 8);
         sprite.position.y += 1.2 + Math.random();
         sprite.visible = true;
@@ -466,7 +467,7 @@ export function updateEffects(dt: number): void {
         }
     }
 
-    if (!burstKom && gameState.komClaimed) {
+    if (!burstKom && gameState.komClaimed && courseHasClimb(getCourse(gameState.courseId))) {
         burstKom = true;
         burstConfetti(KOM_PROGRESS, 70);
     }
@@ -476,7 +477,7 @@ export function updateEffects(dt: number): void {
     }
     if (!burstFinish && gameState.finishList.length > 0) {
         burstFinish = true;
-        burstConfetti(0.992, 120);
+        burstConfetti(FINISH_PROGRESS, 120);
     }
 
     if (confettiMesh) {

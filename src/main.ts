@@ -14,6 +14,7 @@ import { bindBriefing, openBriefing } from './ui/briefing';
 import { setStageMetrics } from './data/constants';
 import { getCourse } from './data/courses';
 import { bindBroadcast, updateBroadcast } from './ui/broadcast';
+import { syncRiderBatches } from './scene/riderBatch';
 
 function initScene(): void {
     loadGraphicsPreferences();
@@ -71,13 +72,15 @@ function initScene(): void {
 function animate(): void {
     requestAnimationFrame(animate);
     const now = performance.now();
-    const dt = Math.min((now - gameState.lastFrameTime) / 1000, 0.05);
+    const rawDt = (now - gameState.lastFrameTime) / 1000;
+    const dt = Math.min(rawDt, 0.05);
     gameState.lastFrameTime = now;
 
     updateSimulation(dt);
     updateEffects(dt);
     updateSoundscape();
     updateCamera(dt);
+    syncRiderBatches();
 
     gameState.uiAccumulator += dt;
     if (gameState.uiAccumulator >= 0.08) {
@@ -87,7 +90,7 @@ function animate(): void {
     }
 
     gameState.renderer!.render(gameState.scene!, gameState.camera!);
-    updateFpsMeter(dt);
+    updateFpsMeter(rawDt);
 }
 
 function bootGame(): void {

@@ -9,6 +9,7 @@ import { bindRiderEffects } from '../scene/effects';
 import { resetDynamicEvents } from './dynamicEvents';
 import { applyEnvReflections } from '../scene/graphics';
 import { disposeObject } from '../scene/world';
+import { buildRiderBatches, clearRiderBatches } from '../scene/riderBatch';
 
 // ===================== YARIŞ BAŞLATMA / SIFIRLAMA =====================
 export function spawnRaceEntities(): void {
@@ -17,6 +18,7 @@ export function spawnRaceEntities(): void {
         gameState.scene!.remove(c.root);
         disposeObject(c.root);
     });
+    clearRiderBatches();
     gameState.cyclists = [];
     if (gameState.teamCar) {
         gameState.scene!.remove(gameState.teamCar.mesh);
@@ -64,6 +66,7 @@ export function spawnRaceEntities(): void {
 
     gameState.teamCar = createTeamCar();
     gameState.cyclists.forEach(c => applyEnvReflections(c.root, 0.75));
+    buildRiderBatches();
     applyEnvReflections(gameState.teamCar.mesh, 0.85);
     bindRiderEffects();
     buildRosterDOM();
