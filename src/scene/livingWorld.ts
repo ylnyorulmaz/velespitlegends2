@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD_LENGTH, coursePaceScale } from '../data/constants';
+import { WORLD_LENGTH, sceneryScale } from '../data/constants';
 import { clamp, lerp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import type { Cow, Spectator } from '../types';
@@ -123,7 +123,7 @@ export function buildFlowersAndBushes(): void {
 
     const bushMatrices: THREE.Matrix4[] = [];
     const bushTints: THREE.Color[] = [];
-    for (let i = 0; i < 165; i++) {
+    for (let i = 0; i < Math.round(165 * sceneryScale()); i++) {
         const t = 0.015 + Math.random() * 0.97;
         const s = sampleRoad(t);
         const side = Math.random() < 0.5 ? -1 : 1;
@@ -163,7 +163,7 @@ export function buildFlowersAndBushes(): void {
     const stemMatrices: THREE.Matrix4[] = [];
     const headMatrices: THREE.Matrix4[] = [];
     const headTints: THREE.Color[] = [];
-    for (let i = 0; i < 240; i++) {
+    for (let i = 0; i < Math.round(240 * sceneryScale()); i++) {
         const t = 0.01 + Math.random() * 0.98;
         const s = sampleRoad(t);
         const side = Math.random() < 0.5 ? -1 : 1;
@@ -508,12 +508,12 @@ export function buildSpectators(): void {
     gameState.spectators = [];
     // Seyirci kümeleri (her yerde değil: Start, virajlar, KOM zirvesi, son tırmanış ve Finiş)
     const zones = [
-        { t: 0.035, span: 0.025, count: 14, runners: 1 },
-        { t: 0.25,  span: 0.020, count: 10, runners: 1 },
-        { t: 0.49,  span: 0.055, count: 24, runners: 4 }, // KOM tırmanışı (Tour de France atmosferi!)
-        { t: 0.545, span: 0.020, count: 16, runners: 2 }, // Zirve
-        { t: 0.81,  span: 0.025, count: 12, runners: 2 }, // 2. tepe
-        { t: 0.975, span: 0.030, count: 26, runners: 1 }  // Finiş koridoru
+        { t: 0.035, span: 0.025, count: Math.round(14 * sceneryScale()), runners: 1 },
+        { t: 0.25,  span: 0.020, count: Math.round(10 * sceneryScale()), runners: 1 },
+        { t: 0.49,  span: 0.055, count: Math.round(24 * sceneryScale()), runners: 4 },
+        { t: 0.545, span: 0.020, count: Math.round(16 * sceneryScale()), runners: 2 },
+        { t: 0.81,  span: 0.025, count: Math.round(12 * sceneryScale()), runners: 2 },
+        { t: 0.975, span: 0.030, count: Math.round(26 * sceneryScale()), runners: 1 }
     ];
 
     zones.forEach(z => {
@@ -596,7 +596,7 @@ export function updateLivingWorld(sdt: number): void {
             if (sp.runState === 'running') {
                 sp.runTimer -= sdt;
                 const runSpeed = 7.4; // Bisikletçiye eşlik etme koşu hızı
-                sp.progress = clamp(sp.progress + (runSpeed * sdt * coursePaceScale()) / WORLD_LENGTH, 0.01, 0.99);
+                sp.progress = clamp(sp.progress + (runSpeed * sdt) / WORLD_LENGTH, 0.01, 0.99);
                 const s = sampleRoad(sp.progress);
                 const pos = s.pos.clone().addScaledVector(s.right, sp.latOffset);
                 pos.y = getTerrainY(s, pos.x, pos.z, Math.abs(sp.latOffset));

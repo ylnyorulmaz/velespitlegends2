@@ -65,7 +65,7 @@ export function updateRacePlan(): void {
         ? course.sectors.find(item => item.id === plan.sectorId)
         : course.sectors.find(item => item.id === course.keySectorIds[0]);
 
-    if (plan.strategy === 'breakaway' && !gameState.planFlags.earlyBreakawayDone && leaderKm >= 0.3) {
+    if (!gameState.planFlags.earlyBreakawayDone && leaderKm >= 0.25) {
         gameState.planFlags.earlyBreakawayDone = true;
         players.forEach(rider => {
             if (plan.roles[rider.id] === 'breakaway' && canPlanTouch(rider)) {
@@ -75,12 +75,19 @@ export function updateRacePlan(): void {
         });
     }
 
-    if (plan.strategy === 'sprint' && !gameState.planFlags.autoTrainDone && leaderKm >= STAGE_KM - 1.4) {
-        gameState.planFlags.autoTrainDone = true;
-        if (!gameState.playerTrainActive && players.every(rider => !rider.manualOverride)) {
-            gameState.playerTrainActive = true;
-            const sprinter = players.find(c => plan.roles[c.id] === 'sprint') || players.find(c => c.role === 'Sprinter');
-            setupSprintTrain(sprinter);
+    if (!gameState.planFlags.autoTrainDone && leaderKm >= STAGE_KM - 1.4) {
+        const wantsTrain = plan.strategy === 'sprint' || players.some(rider => plan.roles[rider.id] === 'sprint');
+        if (wantsTrain && !gameState.playerTrainActive) {
+            const eligible = players.filter(rider => canPlanTouch(rider) && rider.mechanicalState === 'none' && rider.yellowEffort >= 18);
+            const sprinter = eligible.find(c => plan.roles[c.id] === 'sprint')
+                || eligible.find(c => c.role === 'Sprinter')
+                || eligible[eligible.length - 1];
+            if (sprinter && eligible.length >= 2 && setupSprintTrain(sprinter, eligible)) {
+                gameState.planFlags.autoTrainDone = true;
+                gameState.playerTrainActive = true;
+            }
+        } else if (gameState.playerTrainActive) {
+            gameState.planFlags.autoTrainDone = true;
         }
     }
 

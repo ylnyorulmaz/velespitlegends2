@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { STAGE_KM, ROAD_WIDTH, KOM_PROGRESS, INTERMEDIATE_SPRINT_PROGRESS, FINISH_PROGRESS } from '../data/constants';
+import { STAGE_KM, ROAD_WIDTH, KOM_PROGRESS, INTERMEDIATE_SPRINT_PROGRESS, FINISH_PROGRESS, sceneryScale } from '../data/constants';
 import { courseHasClimb, getCourse } from '../data/courses';
 import { clamp } from '../engine/math';
 import { gameState } from '../state/gameState';
@@ -86,8 +86,8 @@ function buildRoadMeshes(): void {
             const rightP = s.pos.clone().addScaledVector(s.right, halfW);
             positions.push(leftP.x, leftP.y + 0.08, leftP.z);
             positions.push(rightP.x, rightP.y + 0.08, rightP.z);
-            uvs.push(0, t * 8);
-            uvs.push(1, t * 8);
+            uvs.push(0, t * 8 * sceneryScale());
+            uvs.push(1, t * 8 * sceneryScale());
         }
         for (let i = 0; i < end - runStart; i++) {
             const b = i * 2;
@@ -122,7 +122,7 @@ export function buildWorld(): void {
     buildRoadMeshes();
 
     // 2. Arazi (Yemyeşil çimen ve doğal tepecikler — +Y normal ve DoubleSide güvencesi)
-    const tSegsZ = 240;
+    const tSegsZ = Math.round(240 * sceneryScale());
     const tSegsX = 28;
     const tPos = [];
     const tUv = [];
@@ -166,8 +166,10 @@ export function buildWorld(): void {
     terrainGeo.setIndex(tIdx);
     terrainGeo.computeVertexNormals();
 
+    const grass = createGrassTexture();
+    grass.repeat.set(34, 125 * sceneryScale());
     const terrainMat = new THREE.MeshStandardMaterial({
-        map: createGrassTexture(),
+        map: grass,
         roughness: 0.96,
         metalness: 0.0,
         side: THREE.DoubleSide
@@ -233,8 +235,9 @@ export function buildTrees(): void {
     const oakBlobs: { matrix: THREE.Matrix4; color: THREE.Color }[] = [];
     const cypress: THREE.Matrix4[] = [];
 
-    for (let i = 0; i < 210; i++) {
-        const t = 0.01 + (i / 210) * 0.98 + (Math.random() - 0.5) * 0.004;
+    const treeCount = Math.round(210 * sceneryScale());
+    for (let i = 0; i < treeCount; i++) {
+        const t = 0.01 + (i / treeCount) * 0.98 + (Math.random() - 0.5) * 0.004;
         const s = sampleRoad(clamp(t, 0.01, 0.99));
         const side = (i % 2 === 0 ? 1 : -1) * (Math.random() < 0.88 ? 1 : -1);
         const dist = s.roadWidth * 0.5 + 4.0 + Math.random() * 44;

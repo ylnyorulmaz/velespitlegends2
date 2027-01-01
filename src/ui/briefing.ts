@@ -143,11 +143,19 @@ function previewCourse(courseId: string): void {
 
 export function repeatCurrentCourse(): void {
     selectedCourseId = gameState.courseId;
+    document.getElementById('finish-modal')?.classList.add('hidden');
+    gameState.raceLive = false;
+    gameState.raceFinished = false;
+    gameState.isPaused = false;
+    const pauseIcon = document.getElementById('pause-icon');
+    const pauseText = document.getElementById('pause-text');
+    if (pauseIcon) pauseIcon.textContent = '⏸';
+    if (pauseText) pauseText.textContent = 'Duraklat';
     previewCourse(selectedCourseId);
+    spawnRaceEntities();
     applyRacePlan();
     gameState.raceLive = true;
     document.getElementById('briefing')?.classList.add('hidden');
-    document.getElementById('finish-modal')?.classList.add('hidden');
 }
 
 export function openBriefing(): void {

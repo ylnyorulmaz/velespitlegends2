@@ -16,12 +16,16 @@ export function metersToProgress(meters: number): number {
     return kmToProgress(meters / 1000);
 }
 
-export function coursePaceScale(): number {
-    return 3.55 * UNITS_PER_KM / 3600;
+export function staminaClockScale(): number {
+    return 3.55 * (1700 / STAGE_KM) / 3600;
+}
+
+export function sceneryScale(): number {
+    return WORLD_LENGTH / 1700;
 }
 
 export function speedToKmh(speedUnitsPerSec: number): number {
-    return speedUnitsPerSec * 3.55;
+    return speedUnitsPerSec * 3.6;
 }
 
 export function setStageMetrics(distanceKm: number, worldLength: number, komProgress: number, sprintProgress: number): void {

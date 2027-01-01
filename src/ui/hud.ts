@@ -1,4 +1,4 @@
-import { STAGE_KM, WORLD_LENGTH, KOM_PROGRESS, INTERMEDIATE_SPRINT_PROGRESS } from '../data/constants';
+import { STAGE_KM, WORLD_LENGTH, KOM_PROGRESS, INTERMEDIATE_SPRINT_PROGRESS, FINISH_PROGRESS } from '../data/constants';
 import { playerInBreakaway, sprintPointsLeader } from '../engine/tactics';
 import { weatherLabel } from '../engine/dynamicEvents';
 import { STAT_META } from '../data/teams';
@@ -31,9 +31,9 @@ export function buildRosterDOM(): void {
     players.forEach((c, idx) => {
         const card = document.createElement('div');
         card.id = 'card-' + c.id;
-        card.className = 'rider-card rounded-xl p-1.5 border border-white/10 bg-white/5 hover:bg-white/10';
+        card.className = 'rider-card rounded-xl py-1 px-1.5 border border-white/10 bg-white/5 hover:bg-white/10';
         card.innerHTML = `
-            <div class="flex items-center justify-between text-[11px] mb-1">
+            <div class="flex items-center justify-between text-[11px] mb-0.5">
                 <div class="flex items-center gap-1.5 truncate">
                     <span id="rk-${c.id}" class="text-[10px] font-black text-amber-300 w-5">#${c.rank}</span>
                     <span class="font-bold text-white truncate">${c.name}</span>
@@ -139,7 +139,8 @@ export function updateHUD(): void {
     if (total) total.textContent = '/ ' + STAGE_KM.toFixed(2) + ' km';
     const mapKm = document.getElementById('map-km');
     if (mapKm) mapKm.textContent = STAGE_KM.toFixed(1) + ' KM';
-    document.getElementById('hud-rem')!.textContent = Math.max(0, STAGE_KM - distKm).toFixed(2) + ' km';
+    const remain = leader.progress >= FINISH_PROGRESS || leader.finished ? 0 : Math.max(0, STAGE_KM - distKm);
+    document.getElementById('hud-rem')!.textContent = remain.toFixed(2) + ' km';
     document.getElementById('hud-progress')!.style.width = clamp(leader.progress * 100, 0, 100) + '%';
 
     // Kaçış farkı
@@ -447,8 +448,10 @@ export function openFinishModal(): void {
     const first = ranked[0];
     const second = ranked[1];
     if (photo) {
-        if (gameState.photoFinishActive && first?.finished && second?.finished) {
-            const gap = Math.abs((second.exactFinishTime || second.finishTime) - (first.exactFinishTime || first.finishTime));
+        const gap = first?.finished && second?.finished
+            ? Math.abs((second.exactFinishTime || second.finishTime) - (first.exactFinishTime || first.finishTime))
+            : 99;
+        if (gap < 0.5) {
             photo.textContent = `📸 FOTO-FİNİŞ  ${first.name} — ${second.name}  +${gap.toFixed(3)} sn`;
             photo.classList.remove('hidden');
         } else {
@@ -456,7 +459,12 @@ export function openFinishModal(): void {
         }
     }
 
-    table.innerHTML = ranked.map((c, idx) => {
+    const bestPlayer = ranked.find(c => c.team.isPlayer);
+    const bestPlace = bestPlayer ? ranked.indexOf(bestPlayer) + 1 : 0;
+    const teamNote = bestPlayer
+        ? `<div class="finish-row player mb-2"><span>#${bestPlace}</span><span>${bestPlayer.name}</span><span>Sadece Takımım (Anadolu Pro)</span><span>${bestPlayer.role}</span><span>${finishGapLabel(bestPlayer, ranked[0], bestPlace - 1)}</span><span></span><span>${bestPlayer.sprintPoints}p</span></div>`
+        : '';
+    table.innerHTML = teamNote + ranked.map((c, idx) => {
         const badges = [
             idx === 0 ? '🏆' : '',
             c.is3KmProtected ? '<span title="Son 3 km kuralıyla grup süresi uygulandı">🛡️ 3KM</span>' : '',

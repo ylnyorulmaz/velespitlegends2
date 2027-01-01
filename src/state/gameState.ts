@@ -80,6 +80,7 @@ export const gameState = {
     photoFinishActive: false,
     photoFinishGap: 0,
     photoFinishHold: 0,
+    crisisPrevSpeed: 1,
     finishFlash: 0,
     courseId: 'anadolu_classic',
     raceLive: false,

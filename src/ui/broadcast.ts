@@ -1,6 +1,7 @@
 import { STAGE_KM } from '../data/constants';
 import { gameState } from '../state/gameState';
 import { computeRaceGroups } from '../engine/raceGroups';
+import { selectCyclist } from './hud';
 
 let lastGapPaint = 0;
 let shownGaps: number[] = [];
@@ -12,7 +13,7 @@ export function pushRadioLog(text: string): void {
     const last = gameState.radioLog[0];
     if (last && last.text === text && performance.now() - last.at < 2500) return;
     gameState.radioLog.unshift({ km, text, at: performance.now() });
-    gameState.radioLog = gameState.radioLog.slice(0, 4);
+    gameState.radioLog = gameState.radioLog.slice(0, 3);
     renderRadioLog();
 }
 
@@ -60,7 +61,7 @@ export function bindBroadcast(): void {
     document.getElementById('tv-groups')?.addEventListener('click', event => {
         const btn = (event.target as HTMLElement).closest<HTMLElement>('[data-group-front]');
         const rider = gameState.cyclists.find(c => c.id === btn?.dataset.groupFront);
-        if (rider) gameState.selectedCyclist = rider;
+        if (rider) selectCyclist(rider);
     });
 }
 

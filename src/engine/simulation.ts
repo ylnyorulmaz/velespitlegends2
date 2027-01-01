@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { STAGE_KM, WORLD_LENGTH, ROAD_WIDTH, KOM_PROGRESS, FINISH_PROGRESS, speedToKmh, coursePaceScale } from '../data/constants';
+import { STAGE_KM, WORLD_LENGTH, ROAD_WIDTH, KOM_PROGRESS, FINISH_PROGRESS, speedToKmh, staminaClockScale } from '../data/constants';
 import { courseHasClimb, getCourse } from '../data/courses';
 import { clamp, lerp } from './math';
 import { gameState } from '../state/gameState';
@@ -15,6 +15,50 @@ import { applyMechanicalMotion, applyWeatherPhysics, heatDrinkThreshold, photoFi
 import { updateRacePlan } from './racePlan';
 import { playFlammeBell } from '../audio/soundEngine';
 import { pushRadioLog, showFlammeBanner } from '../ui/broadcast';
+
+const protectToastAt = new Map<string, number>();
+
+function planSprintRole(c: { id: string; team: { isPlayer: boolean }; role: string }): boolean {
+    if (c.team.isPlayer && gameState.tacticPlan?.roles[c.id] === 'sprint') return true;
+    return c.role === 'Sprinter';
+}
+
+function formationBroken(c: { finished: boolean; mechanicalState: string; yellowEffort: number }): boolean {
+    return c.finished || c.mechanicalState !== 'none' || c.yellowEffort < 18;
+}
+
+function reindexSlots(riders: { trainSlot: number }[]): void {
+    riders.slice().sort((a, b) => a.trainSlot - b.trainSlot).forEach((rider, index) => {
+        rider.trainSlot = index;
+    });
+}
+
+function refreshFormations(): void {
+    const teams = new Map<string, typeof gameState.cyclists>();
+    gameState.cyclists.forEach(c => {
+        if (c.order !== 'train' && c.order !== 'echelon') return;
+        const list = teams.get(c.team.id + c.order) || [];
+        list.push(c);
+        teams.set(c.team.id + c.order, list);
+    });
+    teams.forEach(riders => {
+        const order = riders[0]?.order;
+        const head = riders.find(c => c.trainSlot === 0);
+        if (head && formationBroken(head)) {
+            head.order = 'conserve';
+            head.trainLane = null;
+            const remaining = riders.filter(c => c !== head && (c.order === 'train' || c.order === 'echelon') && !c.finished);
+            reindexSlots(remaining);
+        }
+        if (order === 'train' && riders[0]?.team.isPlayer) {
+            const still = gameState.cyclists.filter(c => c.team.isPlayer && c.order === 'train' && !c.finished);
+            if (still.length <= 1 && still[0] && formationBroken(still[0])) {
+                still[0].order = still[0].mechanicalState === 'none' ? 'conserve' : still[0].order;
+                gameState.playerTrainActive = false;
+            }
+        }
+    });
+}
 
 // ===================== FİZİK, RÜZGAR & YAPAY ZEKA GÜNCELLEMESİ =====================
 export function updateSimulation(dt: number): void {
@@ -72,6 +116,8 @@ export function updateSimulation(dt: number): void {
 
     // Kaçış grubu tespiti
     const breakawayRiders = gameState.cyclists.filter(c => c.progress > pelotonProg + 0.012 && !c.finished);
+
+    refreshFormations();
 
     // Her bisikletçinin fiziğini güncelle
     for (let i = 0; i < gameState.cyclists.length; i++) {
@@ -205,10 +251,15 @@ export function updateSimulation(dt: number): void {
                 ? 0.18 + Math.abs(crossWind) * 0.35 - sRes * 0.08 - sRec * 0.06
                 : 0.85 + Math.abs(crossWind) * 0.7 - sRes * 0.2;
             yellowDrain += Math.max(0.05, protectDrain);
-            if (c.yellowEffort < 18 || c.greenStamina < 22) {
+            const rescue = gameState.domestiqueHelper === c;
+            const yellowFloor = rescue ? 10 : 18;
+            if (c.yellowEffort < yellowFloor || c.greenStamina < 22) {
                 c.order = 'conserve';
                 c.protectTarget = null;
-                showRadioToast(`🤝 ${c.name} yoruldu, lider korumasından çekilip pelotonda toparlanıyor.`);
+                if (c.team.isPlayer && gameState.raceTime - (protectToastAt.get(c.id) || -999) >= 20) {
+                    protectToastAt.set(c.id, gameState.raceTime);
+                    showRadioToast(`🤝 ${c.name} yoruldu, lider korumasından çekilip pelotonda toparlanıyor.`);
+                }
             }
         } else if (c.order === 'mark') {
             const tgt = c.markTarget;
@@ -226,11 +277,12 @@ export function updateSimulation(dt: number): void {
             }
         } else if (c.order === 'train') {
             const team = gameState.cyclists.filter(x => x.team === c.team && x.order === 'train' && !x.finished);
-            const sprinter = team.find(x => x.role === 'Sprinter');
+            const planSprint = c.team.isPlayer && gameState.tacticPlan?.roles[c.id] === 'sprint';
+            const sprinter = team.find(x => planSprintRole(x)) || team.find(x => x.role === 'Sprinter');
             const lane = c.team.isPlayer ? -2.2 : (c.trainLane ?? -2.2);
             const launchAt = c.team.isPlayer ? 0.89 : 0.895;
             // Son metrede sprinter fırlasın
-            if (c === sprinter && c.progress > launchAt && c.redExplosive > 12) {
+            if ((c === sprinter || planSprint) && c.progress > launchAt && c.redExplosive > 12) {
                 c.order = 'attack';
                 c.trainLane = null;
                 showRadioToast(`🚀 SPRİNT TRENİ FİNALİ! ${c.name} sprinte fırladı!`);
@@ -240,16 +292,10 @@ export function updateSimulation(dt: number): void {
                     baseSpeed += 2.1 + sTT * 0.85;
                     yellowDrain += 3.2 - sRes * 0.8;
                     targetLat = lane;
-                    if (c.yellowEffort < 18 && team.length > 1) {
-                        // Yorulan çekici kenara çekilir
-                        c.order = 'conserve';
-                        c.trainLane = null;
-                        team.forEach(x => { if (x !== c && x.trainSlot > 0) x.trainSlot--; });
-                    }
                 } else {
                     const idealProg = leadTrain.progress - (c.trainSlot * 2.4) / WORLD_LENGTH;
                     const err = (idealProg - c.progress) * WORLD_LENGTH;
-                    baseSpeed = leadTrain.speed + clamp(err * 1.6, -3.0, 3.5);
+                    baseSpeed = Math.max(leadTrain.speed, baseSpeed * 0.85) + clamp(err * 1.6, -3.0, 3.5);
                     targetLat = lane;
                     yellowDrain += 0.55;
                 }
@@ -265,7 +311,7 @@ export function updateSimulation(dt: number): void {
             } else {
                 const idealProg = head.progress - (c.trainSlot * 1.9) / WORLD_LENGTH;
                 const err = (idealProg - c.progress) * WORLD_LENGTH;
-                baseSpeed = head.speed + clamp(err * 1.5, -2.8, 3.2);
+                baseSpeed = Math.max(head.speed, baseSpeed * 0.85) + clamp(err * 1.5, -2.8, 3.2);
                 targetLat = clamp(windSide * (2.8 - c.trainSlot * 0.95), -4.2, 4.2);
                 yellowDrain += 0.45;
             }
@@ -279,6 +325,7 @@ export function updateSimulation(dt: number): void {
                 yellowDrain += 2.8 - sRes * 0.8;
             } else {
                 c.order = 'pace';
+                if (c.team.isPlayer) showRadioToast(`😮‍💨 ${c.name}'in atağı sona erdi, tempoya geçiyor.`);
             }
         } else if (c.order === 'breakaway') {
             const sitting = c.breakawayRole === 'sit_on';
@@ -378,7 +425,7 @@ export function updateSimulation(dt: number): void {
         yellowDrain *= gelDrainFactor(c);
 
         // Enerji barlarını güncelle
-        const pace = coursePaceScale();
+        const pace = staminaClockScale();
         c.greenStamina = clamp(c.greenStamina - greenDrain * sdt * pace, 0, 100);
         c.yellowEffort = clamp(c.yellowEffort - yellowDrain * sdt * pace, 0, 100);
         if (redDrain > 0) {
@@ -411,11 +458,11 @@ export function updateSimulation(dt: number): void {
         c.speedKmh = Math.round(speedToKmh(c.speed));
         c.maxSpeedKmh = Math.max(c.maxSpeedKmh, c.speedKmh);
         if (!c.finished && c.progress > pelotonProg + 0.012) {
-            c.breakawayKm += (c.speed * sdt * coursePaceScale()) / WORLD_LENGTH * STAGE_KM;
+            c.breakawayKm += (c.speed * sdt) / WORLD_LENGTH * STAGE_KM;
         }
 
         // İlerleme & Yanal hareket
-        c.progress = clamp(c.progress + (c.speed * sdt * coursePaceScale()) / WORLD_LENGTH, 0, 0.999);
+        c.progress = clamp(c.progress + (c.speed * sdt) / WORLD_LENGTH, 0, 0.999);
         c.targetLateral = clamp(targetLat, -road.roadWidth * 0.42, road.roadWidth * 0.42);
         c.lateral = lerp(c.lateral, c.targetLateral, clamp(sdt * 2.6, 0, 1));
 
@@ -453,7 +500,16 @@ export function updateSimulation(dt: number): void {
     }
 
     // 3D pozisyon, yönelim ve animasyonları uygula
-    const sorted = gameState.cyclists.slice().sort((a, b) => b.progress - a.progress);
+    const sorted = gameState.cyclists.slice().sort((a, b) => {
+        if (a.finished && b.finished) {
+            const at = a.officialTime || a.exactFinishTime || a.finishTime;
+            const bt = b.officialTime || b.exactFinishTime || b.finishTime;
+            return at - bt;
+        }
+        if (a.finished) return -1;
+        if (b.finished) return 1;
+        return b.progress - a.progress;
+    });
     sorted.forEach((c, idx) => { c.rank = idx + 1; });
 
     for (let i = 0; i < gameState.cyclists.length; i++) {
