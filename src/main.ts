@@ -26,6 +26,7 @@ function initScene(): void {
 
     // Işıklandırma
     const hemi = new THREE.HemisphereLight(0xdbeafe, 0x3f6212, 0.72);
+    gameState.hemiLight = hemi;
     gameState.scene.add(hemi);
 
     gameState.sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);

@@ -52,5 +52,20 @@ export const gameState = {
     komWinner: null as Cyclist | null,
     intermediateOrder: [] as Cyclist[],
     intermediateWarned: false,
-    sitOnReacted: false
+    sitOnReacted: false,
+    weather: 'clear' as 'clear' | 'rain' | 'heatwave',
+    weatherBlend: 0,
+    weatherRolled: false,
+    roadMaterial: null as THREE.MeshStandardMaterial | null,
+    hemiLight: null as THREE.HemisphereLight | null,
+    playerPunctureUsed: false,
+    rivalPunctureUsed: false,
+    serviceRider: null as Cyclist | null,
+    domestiqueHelper: null as Cyclist | null,
+    crisisRider: null as Cyclist | null,
+    crisisTimer: 0,
+    photoFinishActive: false,
+    photoFinishGap: 0,
+    photoFinishHold: 0,
+    finishFlash: 0
 };

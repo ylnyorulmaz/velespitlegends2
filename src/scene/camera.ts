@@ -36,6 +36,12 @@ export function updateCamera(dt: number): void {
     );
     const desiredLook = focusPos.clone().addScaledVector(road.tan, lookAhead);
     desiredLook.y += 1.0;
+    if (gameState.photoFinishActive) {
+        desiredPos.addScaledVector(road.right, 7.5);
+        desiredPos.y -= 1.2;
+        desiredLook.copy(sampleRoad(0.992).pos);
+        desiredLook.y += 1.1;
+    }
 
     gameState.camPosCurrent.lerp(desiredPos, clamp(dt * 5.0, 0, 1));
     gameState.camLookCurrent.lerp(desiredLook, clamp(dt * 6.5, 0, 1));

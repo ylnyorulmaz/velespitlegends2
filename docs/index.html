@@ -8,13 +8,14 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <script type="module" crossorigin src="./assets/index-CetDvePE.js"></script>
+  <script type="module" crossorigin src="./assets/index-BvWfvlGX.js"></script>
   <link rel="stylesheet" crossorigin href="./assets/index-CC0soUmk.css">
 </head>
 <body>
 
     <!-- 3D Sahne Kapsayıcısı -->
     <div id="canvas-container"></div>
+    <div id="photo-flash" class="pointer-events-none fixed inset-0 z-30 bg-white opacity-0"></div>
 
     <!-- 3D ÜSTÜ CANLI YÜZEN ETİKET (Seçili Bisikletçi) -->
     <div id="floating-rider-tag" class="hidden fixed z-10 pointer-events-none -translate-x-1/2 -translate-y-full pb-3">
@@ -55,6 +56,7 @@
                         <span id="wind-arrow" class="inline-block text-sky-300 font-black transition-transform duration-300">↑</span>
                         <span id="wind-text">18 km/s Yan</span>
                     </div>
+                    <div id="weather-badge" class="px-2 py-0.5 rounded-lg bg-white/10 border border-white/15 text-[10px] font-bold text-slate-100">☀️ 22°C</div>
                 </div>
             </div>
             <!-- İlerleme Çubuğu -->
@@ -66,6 +68,14 @@
         <!-- Telsiz Bildirimi -->
         <div id="radio-toast" class="hidden glass-panel rounded-xl px-3.5 py-1.5 text-xs font-bold text-amber-200 border-amber-400/40 shadow-lg max-w-lg text-center">
             📻 Telsiz hazır!
+        </div>
+
+        <div id="crisis-card" class="hidden glass-panel pointer-events-auto rounded-xl px-3 py-2 text-xs text-white border-rose-400/50 shadow-lg max-w-lg w-full">
+            <div id="crisis-msg" class="font-bold text-rose-200 mb-2">🚨 Lastik!</div>
+            <div class="flex gap-1.5">
+                <button id="crisis-helper" class="btn-control flex-1 py-1.5 rounded-lg bg-emerald-600 text-[10px] font-extrabold">🤝 Domestik Gönder</button>
+                <button id="crisis-solo" class="btn-control flex-1 py-1.5 rounded-lg bg-slate-700 text-[10px] font-extrabold">🏃 Tek Başına Dönsün</button>
+            </div>
         </div>
     </div>
 
@@ -324,6 +334,8 @@
                 <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Kamera Açısı</span><kbd class="font-mono font-bold text-amber-300">C</kbd></div>
                 <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Sinematik Mod (HUD)</span><kbd class="font-mono font-bold text-amber-300">H</kbd></div>
                 <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Kamera Döndür</span><span class="font-bold text-sky-300">Ekranı Sürükle</span></div>
+                <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Test: Lastik Patlat</span><kbd class="font-mono font-bold text-amber-300">Shift+P</kbd></div>
+                <div class="flex justify-between bg-white/5 px-3 py-1.5 rounded-xl"><span>Test: Hava Durumu</span><kbd class="font-mono font-bold text-amber-300">Shift+W</kbd></div>
             </div>
             <p class="text-[11px] text-slate-400 leading-relaxed">
                 <strong class="text-emerald-300">İpucu:</strong> Yan rüzgarda <strong class="text-sky-300">Eşelon Kur</strong>, son 1 km'de ise <strong class="text-fuchsia-300">Sprint Treni</strong> ile Marco Rossi'yi öne taşı!
@@ -337,6 +349,7 @@
             <div class="text-center mb-4">
                 <div class="text-2xl mb-1">🏁</div>
                 <h2 class="text-xl font-black text-amber-400">ETAP TAMAMLANDI!</h2>
+                <div id="photo-finish-banner" class="hidden mt-2 mb-1 px-2 py-1 rounded-lg bg-white/10 text-[11px] font-bold text-sky-200"></div>
                 <p id="finish-subtitle" class="text-xs text-slate-300 mt-1">Resmi Sıralama</p>
             </div>
             <div id="finish-table" class="flex flex-col gap-1.5 max-h-64 overflow-y-auto custom-scroll mb-4 text-xs"></div>

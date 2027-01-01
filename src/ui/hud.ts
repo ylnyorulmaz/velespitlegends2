@@ -1,5 +1,6 @@
 import { STAGE_KM, WORLD_LENGTH, KOM_PROGRESS, INTERMEDIATE_SPRINT_PROGRESS } from '../data/constants';
 import { playerInBreakaway, sprintPointsLeader } from '../engine/tactics';
+import { weatherLabel } from '../engine/dynamicEvents';
 import { STAT_META } from '../data/teams';
 import { clamp } from '../engine/math';
 import { gameState } from '../state/gameState';
@@ -148,6 +149,14 @@ export function updateHUD(): void {
     const isStrongCross = Math.abs(Math.sin(gameState.windAngle)) > 0.6 && gameState.windSpeedKmh >= 16;
     if (wPill) wPill.classList.toggle('wind-alert', isStrongCross);
     document.getElementById('wind-text')!.textContent = `${Math.round(gameState.windSpeedKmh)} km/s ${isStrongCross ? 'Yan!' : 'Esinti'}`;
+    const weatherBadge = document.getElementById('weather-badge');
+    if (weatherBadge) {
+        weatherBadge.textContent = weatherLabel();
+        weatherBadge.classList.toggle('text-amber-200', gameState.weather === 'heatwave');
+        weatherBadge.classList.toggle('text-sky-200', gameState.weather === 'rain');
+    }
+    const flash = document.getElementById('photo-flash');
+    if (flash) flash.style.opacity = gameState.finishFlash > 0 ? '0.28' : '0';
 
     // Stok & Takım arabası durumu
     document.getElementById('car-bottles')!.textContent = String(gameState.carBottles);
@@ -168,7 +177,7 @@ export function updateHUD(): void {
             gl.classList.toggle('text-amber-300', c.gelDigestTimer > 0 || c.gelBoostTimer > 0);
         }
         const od = document.getElementById('od-' + c.id);
-        if (od) od.textContent = orderLabel(c);
+        if (od) od.textContent = c.mechanicalState === 'servicing' ? `🔧 ${Math.max(0, 3 - c.serviceTimer).toFixed(1)}s` : (c.mechanicalState !== 'none' ? '🔧' : orderLabel(c));
         const warn = document.getElementById('warn-' + c.id);
         if (warn) warn.classList.toggle('hidden', !(c.greenStamina < 30 || c.yellowEffort < 20 || c.bottles === 0));
         const bg = document.getElementById('bg-' + c.id);
@@ -368,6 +377,13 @@ export function drawMiniMap(): void {
     }
 }
 
+function finishGapLabel(c: Cyclist, winner: Cyclist | undefined, idx: number): string {
+    if (!c.finished) return (c.progress * STAGE_KM).toFixed(2) + ' km';
+    if (idx === 0 || !winner) return 'Kazanan';
+    const gap = (c.exactFinishTime || c.finishTime) - (winner.exactFinishTime || winner.finishTime);
+    return '+' + gap.toFixed(3) + 's';
+}
+
 export function openFinishModal(): void {
     if (gameState.raceFinished) return;
     gameState.raceFinished = true;
@@ -376,7 +392,9 @@ export function openFinishModal(): void {
     if (!modal || !table) return;
 
     const ranked = gameState.cyclists.slice().sort((a, b) => {
-        if (a.finished && b.finished) return a.finishTime - b.finishTime;
+        const at = a.exactFinishTime || a.finishTime;
+        const bt = b.exactFinishTime || b.finishTime;
+        if (a.finished && b.finished) return at - bt;
         if (a.finished) return -1;
         if (b.finished) return 1;
         return b.progress - a.progress;
@@ -394,6 +412,19 @@ export function openFinishModal(): void {
         `;
     }
 
+    const photo = document.getElementById('photo-finish-banner');
+    const first = ranked[0];
+    const second = ranked[1];
+    if (photo) {
+        if (gameState.photoFinishActive && first?.finished && second?.finished) {
+            const gap = Math.abs((second.exactFinishTime || second.finishTime) - (first.exactFinishTime || first.finishTime));
+            photo.textContent = `📸 FOTO-FİNİŞ  ${first.name} — ${second.name}  +${gap.toFixed(3)} sn`;
+            photo.classList.remove('hidden');
+        } else {
+            photo.classList.add('hidden');
+        }
+    }
+
     table.innerHTML = '';
     ranked.forEach((c, idx) => {
         const row = document.createElement('div');
@@ -405,7 +436,7 @@ export function openFinishModal(): void {
                 <span class="font-bold text-white">${c.name}</span>
                 <span class="text-[10px] text-slate-400">(${c.team.name})</span>
             </div>
-            <span class="font-mono text-[10px] text-emerald-300">${c.sprintPoints}p · ${c.finished ? c.finishTime.toFixed(1) + 's' : ((c.progress * STAGE_KM).toFixed(2) + ' km')}</span>
+            <span class="font-mono text-[10px] text-emerald-300">${c.sprintPoints}p · ${finishGapLabel(c, ranked[0], idx)}</span>
         `;
         table.appendChild(row);
     });

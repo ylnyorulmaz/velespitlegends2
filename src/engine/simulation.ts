@@ -9,12 +9,15 @@ import { updateCommandButtonsUI, openFinishModal } from '../ui/hud';
 import { updateTeamAI } from '../ai/teamAI';
 import { awardFinishSprintPoints, gelDrainFactor, updateRaceTactics } from './tactics';
 import { startBottleHandoff } from '../scene/effects';
+import { applyMechanicalMotion, applyWeatherPhysics, heatDrinkThreshold, photoFinishSlow, recordFinish, shouldHoldFinishModal, updateDynamicEvents, updateTeamCarService } from './dynamicEvents';
 
 // ===================== FİZİK, RÜZGAR & YAPAY ZEKA GÜNCELLEMESİ =====================
 export function updateSimulation(dt: number): void {
     if (gameState.isPaused || gameState.raceFinished) return;
-    const sdt = dt * gameState.simSpeed;
+    const sdt = dt * gameState.simSpeed * photoFinishSlow();
+    const prevRaceTime = gameState.raceTime;
     gameState.raceTime += sdt;
+    updateDynamicEvents(sdt, dt);
 
     // Rüzgar yönü ve hızı zamanla hafifçe değişsin
     gameState.windChangeTimer += sdt;
@@ -52,29 +55,13 @@ export function updateSimulation(dt: number): void {
         const road = sampleRoad(c.progress);
         c.currentGrade = road.grade;
         c.currentCurvature = road.curvature;
+        const prevProgress = c.progress;
 
         // KOM (Zirve) kontrolü
         if (!gameState.komClaimed && c.progress >= KOM_PROGRESS) {
             gameState.komClaimed = true;
             gameState.komWinner = c;
             showRadioToast(`⛰️ ZİRVE (KOM) KAZANANI: ${c.name} (${c.team.name})!`);
-        }
-
-        // Finiş kontrolü
-        if (!c.finished && c.progress >= 0.992) {
-            c.finished = true;
-            c.finishTime = gameState.raceTime;
-            gameState.finishList.push(c);
-            awardFinishSprintPoints(c);
-            if (gameState.finishList.length === 1) {
-                showRadioToast(`🏁 ETAP ŞAMPİYONU: ${c.name} (${c.team.name})!`);
-            }
-            if (gameState.finishList.length >= 6 || gameState.finishList.every(x => x.team.isPlayer) || gameState.finishList.length === gameState.cyclists.length) {
-                // İlk 6 geçtikten kısa süre sonra veya tüm oyuncu takımı bitirince ekranı aç
-                if (gameState.finishList.length >= 8) {
-                    openFinishModal();
-                }
-            }
         }
 
         // --- 10 STAT KATSAYILARI (0.0 – 1.0 normalize) ---
@@ -135,6 +122,10 @@ export function updateSimulation(dt: number): void {
         // Viraj hız kaybı (İNİ statı korur)
         if (road.curvature > 0.12) {
             baseSpeed -= road.curvature * (1.25 - sDown * 0.65);
+        }
+
+        if (applyMechanicalMotion(c, sdt)) {
+            continue;
         }
 
         // Emir bazlı davranış
@@ -319,8 +310,13 @@ export function updateSimulation(dt: number): void {
             yellowDrain -= 0.9;
         }
 
+        const weathered = applyWeatherPhysics(c, baseSpeed, yellowDrain, greenDrain);
+        baseSpeed = weathered.baseSpeed;
+        yellowDrain = weathered.yellowDrain;
+        greenDrain = weathered.greenDrain;
+
         // Otomatik su içme (Yeşil bar %65 altına inince)
-        if (c.bottles > 0 && c.greenStamina < 65 && c.bottleDrinkTimer <= 0) {
+        if (c.bottles > 0 && c.greenStamina < heatDrinkThreshold() && c.bottleDrinkTimer <= 0) {
             c.bottles--;
             c.greenStamina = Math.min(100, c.greenStamina + 16);
             c.yellowEffort = Math.min(100, c.yellowEffort + 10);
@@ -366,6 +362,21 @@ export function updateSimulation(dt: number): void {
         c.progress = clamp(c.progress + (c.speed * sdt) / WORLD_LENGTH, 0, 0.999);
         c.targetLateral = clamp(targetLat, -ROAD_WIDTH * 0.42, ROAD_WIDTH * 0.42);
         c.lateral = lerp(c.lateral, c.targetLateral, clamp(sdt * 2.6, 0, 1));
+
+        if (!c.finished && c.progress >= 0.992) {
+            c.finished = true;
+            recordFinish(c, prevProgress, prevRaceTime, sdt);
+            gameState.finishList.push(c);
+            if (gameState.photoFinishActive && gameState.finishList.length >= 2) gameState.photoFinishHold = 1.5;
+            awardFinishSprintPoints(c);
+            if (gameState.finishList.length === 1) {
+                showRadioToast(`🏁 ETAP ŞAMPİYONU: ${c.name} (${c.team.name})!`);
+            }
+        }
+    }
+
+    if (!gameState.raceFinished && gameState.finishList.length >= 8 && !shouldHoldFinishModal()) {
+        openFinishModal();
     }
 
     // Yumuşak çarpışma ayrıştırması (bisikletçiler iç içe geçmesin)
@@ -404,10 +415,14 @@ export function updateSimulation(dt: number): void {
 
     // 3D Takım Arabasını güncelle (Pelotonun 26 birim arkasında)
     if (gameState.teamCar) {
+        const servicing = updateTeamCarService(sdt, pelotonProg);
+        if (!servicing) {
         const targetCarProg = clamp(pelotonProg - 28 / WORLD_LENGTH, 0.002, 0.96);
         const prevProg = gameState.teamCar!.progress;
         gameState.teamCar!.progress = lerp(gameState.teamCar!.progress, targetCarProg, clamp(sdt * 1.4, 0, 1));
         gameState.teamCar!.speed = ((gameState.teamCar!.progress - prevProg) * WORLD_LENGTH) / Math.max(sdt, 0.001);
+        gameState.teamCar!.lateral = 2.2;
+        }
 
         const carRoad = sampleRoad(gameState.teamCar!.progress);
         const carPos = carRoad.pos.clone().addScaledVector(carRoad.right, gameState.teamCar!.lateral);
