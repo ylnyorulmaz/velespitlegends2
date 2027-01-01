@@ -8,7 +8,7 @@ import { setMasterVolume, syncMute, unlockAudio } from '../audio/soundEngine';
 import { selectCyclist, updateHUD, updateCommandButtonsUI } from './hud';
 import { setBreakawayRole, takeGel } from '../engine/tactics';
 import { cycleWeather, resolveCrisis, triggerPuncture } from '../engine/dynamicEvents';
-import { openBriefing } from './briefing';
+import { openBriefing, repeatCurrentCourse } from './briefing';
 import type { Cyclist } from '../scene/cyclist';
 import { applyGraphicsQuality, setFpsVisible, type GraphicsQuality } from '../scene/graphics';
 
@@ -63,6 +63,15 @@ export function bindEvents(): void {
     // Alt kontroller
     document.getElementById('btn-restart')!.addEventListener('click', () => openBriefing());
     document.getElementById('btn-finish-restart')!.addEventListener('click', () => openBriefing());
+    document.getElementById('btn-finish-repeat')?.addEventListener('click', () => repeatCurrentCourse());
+    document.querySelectorAll<HTMLButtonElement>('[data-finish-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('[data-finish-tab]').forEach(item => item.classList.toggle('selected', item === btn));
+            document.getElementById('finish-table')?.classList.toggle('hidden', btn.dataset.finishTab !== 'results');
+            document.getElementById('finish-teams')?.classList.toggle('hidden', btn.dataset.finishTab !== 'teams');
+            document.getElementById('finish-stats')?.classList.toggle('hidden', btn.dataset.finishTab !== 'stats');
+        });
+    });
 
     document.getElementById('btn-pause')!.addEventListener('click', togglePause);
     document.getElementById('btn-cam')!.addEventListener('click', cycleCamera);

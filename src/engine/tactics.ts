@@ -48,6 +48,7 @@ export function takeGel(c: Cyclist | null = gameState.selectedCyclist): void {
         return;
     }
     c.gels--;
+    if (c.team.isPlayer) gameState.gelsUsed++;
     c.gelDigestTimer = GEL_DIGEST;
     playGelStart();
     showRadioToast(`⚡ ${c.name} enerji jelini aldı! Etki 16 saniye içinde başlayacak.`);

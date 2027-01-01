@@ -6,6 +6,8 @@ import { gameState } from '../state/gameState';
 import type { Cyclist } from '../scene/cyclist';
 import { getPelotonProgress, getPlayerRiders, showRadioToast } from './orders';
 import { playPuncture, playServiceDone, playShutter } from '../audio/soundEngine';
+import { markThreeKmProtection } from './raceGroups';
+import { STAGE_KM } from '../data/constants';
 
 const FINISH_PROGRESS = 0.992;
 
@@ -51,6 +53,16 @@ function freshestDomestique(teamId: string, except: Cyclist): Cyclist | null {
     return list[0] || null;
 }
 
+function threeKmProgress(): number {
+    return Math.max(0.05, (STAGE_KM - 3) / STAGE_KM);
+}
+
+function applyThreeKmRule(rider: Cyclist, kind: string): void {
+    if (rider.progress < threeKmProgress() || rider.is3KmProtected) return;
+    markThreeKmProtection(rider, rider.progress);
+    showRadioToast(`🛡️ 3 KM Kuralı! ${rider.name} son 3 km'de ${kind} yaşadı — girdiği grubun süresi yazılacak, zaman cezası yok!`);
+}
+
 export function triggerPuncture(rider: Cyclist, force = false): void {
     if (rider.finished || rider.mechanicalState !== 'none') return;
     if (!force && (rider.progress < 0.15 || rider.progress > 0.78)) return;
@@ -74,6 +86,7 @@ export function triggerPuncture(rider: Cyclist, force = false): void {
     }
     playPuncture();
     showRadioToast(`🚨 ${rider.name} LASTİK PATLATTI!`);
+    applyThreeKmRule(rider, 'lastik');
 }
 
 export function resolveCrisis(sendHelper: boolean): void {
@@ -204,6 +217,7 @@ export function applyWeatherPhysics(c: Cyclist, baseSpeed: number, yellowDrain: 
             c.slipTimer = 2;
             speed *= 0.72;
             showRadioToast(`🌧️ ${c.name} ıslak virajda kaydı! İniş (İNİ) statı kritik!`);
+            applyThreeKmRule(c, 'kayma');
         }
     }
 
@@ -280,6 +294,7 @@ export function recordFinish(c: Cyclist, prevProgress: number, prevRaceTime: num
     const frac = clamp((FINISH_PROGRESS - prevProgress) / span, 0, 1);
     c.exactFinishTime = prevRaceTime + frac * sdt;
     c.finishTime = c.exactFinishTime;
+    c.officialTime = c.exactFinishTime;
     if (gameState.photoFinishActive) {
         gameState.finishFlash = 0.18;
     }

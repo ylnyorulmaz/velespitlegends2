@@ -12,6 +12,8 @@ import { startBottleHandoff } from '../scene/effects';
 import { playBottle, playVictory } from '../audio/soundEngine';
 import { applyMechanicalMotion, applyWeatherPhysics, heatDrinkThreshold, photoFinishSlow, recordFinish, shouldHoldFinishModal, updateDynamicEvents, updateTeamCarService } from './dynamicEvents';
 import { updateRacePlan } from './racePlan';
+import { playFlammeBell } from '../audio/soundEngine';
+import { pushRadioLog, showFlammeBanner } from '../ui/broadcast';
 
 // ===================== FİZİK, RÜZGAR & YAPAY ZEKA GÜNCELLEMESİ =====================
 export function updateSimulation(dt: number): void {
@@ -31,6 +33,19 @@ export function updateSimulation(dt: number): void {
 
     const pelotonProg = getPelotonProgress();
     const leaderProg = gameState.cyclists.reduce((m, c) => Math.max(m, c.progress), 0);
+    const threeKm = Math.max(0.05, (STAGE_KM - 3) / STAGE_KM);
+    const flamme = (STAGE_KM - 1) / STAGE_KM;
+    if (!gameState.threeKmActive && leaderProg >= threeKm) {
+        gameState.threeKmActive = true;
+        showRadioToast('🛡️ Son 3 KM koruma bölgesi başladı!');
+    }
+    if (!gameState.flammePassed && leaderProg >= flamme) {
+        gameState.flammePassed = true;
+        playFlammeBell();
+        showFlammeBanner();
+        pushRadioLog('🚩 FLAMME ROUGE! Son 1 kilometre!');
+        showRadioToast('🚩 FLAMME ROUGE! Son 1 kilometre!');
+    }
     const packOrder = gameState.cyclists.slice().sort((a, b) => b.progress - a.progress);
     const frontCut = packOrder[Math.max(0, Math.floor(packOrder.length * 0.30) - 1)]?.progress ?? leaderProg;
 
@@ -323,6 +338,7 @@ export function updateSimulation(dt: number): void {
         // Otomatik su içme (Yeşil bar %65 altına inince)
         if (c.bottles > 0 && c.greenStamina < heatDrinkThreshold() && c.bottleDrinkTimer <= 0) {
             c.bottles--;
+            if (c.team.isPlayer) gameState.bottlesUsed++;
             c.greenStamina = Math.min(100, c.greenStamina + 16);
             c.yellowEffort = Math.min(100, c.yellowEffort + 10);
             c.bottleDrinkTimer = 14;
@@ -376,6 +392,10 @@ export function updateSimulation(dt: number): void {
         const accelRate = 1.6 + sAcc * 2.2;
         c.speed = lerp(c.speed, baseSpeed, clamp(sdt * accelRate, 0, 1));
         c.speedKmh = Math.round(c.speed * 3.55);
+        c.maxSpeedKmh = Math.max(c.maxSpeedKmh, c.speedKmh);
+        if (!c.finished && c.progress > pelotonProg + 0.012) {
+            c.breakawayKm += (c.speed * sdt) / WORLD_LENGTH * STAGE_KM;
+        }
 
         // İlerleme & Yanal hareket
         c.progress = clamp(c.progress + (c.speed * sdt) / WORLD_LENGTH, 0, 0.999);

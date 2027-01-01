@@ -49,6 +49,11 @@ export class Cyclist {
     finished: boolean;
     finishTime: number;
     exactFinishTime: number;
+    officialTime: number;
+    is3KmProtected: boolean;
+    protected3KmRefId: string | null;
+    maxSpeedKmh: number;
+    breakawayKm: number;
     mechanicalState: 'none' | 'puncture_stopping' | 'servicing' | 'chasing_back';
     serviceTimer: number;
     slipTimer: number;
@@ -127,6 +132,11 @@ export class Cyclist {
         this.finished = false;
         this.finishTime = 0;
         this.exactFinishTime = 0;
+        this.officialTime = 0;
+        this.is3KmProtected = false;
+        this.protected3KmRefId = null;
+        this.maxSpeedKmh = 0;
+        this.breakawayKm = 0;
         this.mechanicalState = 'none';
         this.serviceTimer = 0;
         this.slipTimer = 0;

@@ -2,6 +2,7 @@ import { gameState } from '../state/gameState';
 import type { Cyclist } from '../scene/cyclist';
 import { updateCommandButtonsUI } from '../ui/hud';
 import { playRadio, radioKindForMessage } from '../audio/soundEngine';
+import { pushRadioLog } from '../ui/broadcast';
 
 // ===================== TELSİZ & TAKTİK MOTORU =====================
 export function showRadioToast(msg: string): void {
@@ -10,6 +11,7 @@ export function showRadioToast(msg: string): void {
     el.textContent = '📻 ' + msg;
     el.classList.remove('hidden');
     playRadio(radioKindForMessage(msg));
+    if (!msg.includes('Kamera') && !msg.includes('odaklandı')) pushRadioLog(msg.replace(/^📻\s*/, ''));
     if (gameState.radioTimeout !== null) clearTimeout(gameState.radioTimeout);
     gameState.radioTimeout = setTimeout(() => el.classList.add('hidden'), 3600);
 }
@@ -32,6 +34,7 @@ export function issueOrder(order: string): void {
 
     if (order === 'train') {
         gameState.playerTrainActive = !gameState.playerTrainActive;
+        if (gameState.playerTrainActive) gameState.trainUsed = true;
         if (gameState.playerTrainActive) {
             gameState.playerEchelonActive = false;
             const team = getPlayerRiders();
@@ -54,6 +57,7 @@ export function issueOrder(order: string): void {
 
     if (order === 'echelon') {
         gameState.playerEchelonActive = !gameState.playerEchelonActive;
+        if (gameState.playerEchelonActive) gameState.echelonUsed = true;
         if (gameState.playerEchelonActive) {
             gameState.playerTrainActive = false;
             getPlayerRiders().forEach((c, idx) => {

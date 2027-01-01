@@ -7,6 +7,8 @@ import { gameState } from '../state/gameState';
 import type { Cyclist } from '../scene/cyclist';
 import { sampleRoad } from '../scene/road';
 import { getPlayerRiders, getPelotonProgress } from '../engine/orders';
+import { officialFinishTime } from '../engine/raceGroups';
+import { TEAMS } from '../data/teams';
 
 // ===================== UI, EĞİM PROFİLİ & MİNİ MAP =====================
 export const ORDER_SHORT = {
@@ -289,6 +291,10 @@ export function drawElevationProfile(focusRider: Cyclist): void {
     ctx.lineTo(komX, h);
     ctx.stroke();
     ctx.setLineDash([]);
+    const oneKmX = ((STAGE_KM - 1) / STAGE_KM) * w;
+    ctx.fillStyle = '#ef4444';
+    ctx.font = 'bold 8px Inter, sans-serif';
+    ctx.fillText('1K', oneKmX - 6, 10);
 
     // Seçili sürücü noktası
     const fx = focusRider.progress * w;
@@ -353,6 +359,13 @@ export function drawMiniMap(): void {
         ctx.arc(sp.x, sp.y, 3.2, 0, Math.PI * 2);
         ctx.fill();
     }
+    const flammeSample = gameState.roadSamples[Math.round(((STAGE_KM - 1) / STAGE_KM) * (gameState.roadSamples.length - 1))];
+    if (flammeSample) {
+        const fp = mapPt(flammeSample.pos);
+        ctx.fillStyle = '#ef4444';
+        ctx.font = 'bold 8px Inter, sans-serif';
+        ctx.fillText('1K', fp.x - 4, fp.y - 5);
+    }
 
     // Takım arabası
     if (gameState.teamCar) {
@@ -389,7 +402,7 @@ export function drawMiniMap(): void {
 function finishGapLabel(c: Cyclist, winner: Cyclist | undefined, idx: number): string {
     if (!c.finished) return (c.progress * STAGE_KM).toFixed(2) + ' km';
     if (idx === 0 || !winner) return 'Kazanan';
-    const gap = (c.exactFinishTime || c.finishTime) - (winner.exactFinishTime || winner.finishTime);
+    const gap = (c.officialTime || c.exactFinishTime || c.finishTime) - (winner.officialTime || winner.exactFinishTime || winner.finishTime);
     return '+' + gap.toFixed(3) + 's';
 }
 
@@ -400,9 +413,10 @@ export function openFinishModal(): void {
     const table = document.getElementById('finish-table');
     if (!modal || !table) return;
 
+    gameState.cyclists.forEach(c => { c.officialTime = c.finished ? officialFinishTime(c) : 0; });
     const ranked = gameState.cyclists.slice().sort((a, b) => {
-        const at = a.exactFinishTime || a.finishTime;
-        const bt = b.exactFinishTime || b.finishTime;
+        const at = a.officialTime || a.exactFinishTime || a.finishTime;
+        const bt = b.officialTime || b.exactFinishTime || b.finishTime;
         if (a.finished && b.finished) return at - bt;
         if (a.finished) return -1;
         if (b.finished) return 1;
@@ -412,12 +426,14 @@ export function openFinishModal(): void {
     const winner = ranked.find(c => c.finished) || ranked[0];
     const sprintLeader = sprintPointsLeader();
     const kom = gameState.komWinner;
+    const fighter = gameState.cyclists.slice().sort((a, b) => b.breakawayKm - a.breakawayKm)[0];
     const summary = document.getElementById('finish-subtitle');
     if (summary) {
         summary.innerHTML = `
-            <div>Etap: <strong class="text-amber-300">${winner ? winner.name : '-'}</strong></div>
-            <div>KOM: <strong class="text-rose-300">${kom ? kom.name : '-'}</strong></div>
-            <div>Yeşil Mayo: <strong class="text-emerald-300">${sprintLeader ? `${sprintLeader.name} (${sprintLeader.sprintPoints} p)` : '-'}</strong></div>
+            <div class="finish-award"><span>🏆 Etap Şampiyonu</span><strong>${winner ? winner.name : '-'}</strong><em>${winner ? winner.officialTime.toFixed(2) + 's' : ''}</em></div>
+            <div class="finish-award"><span>🔴 KOM</span><strong>${kom ? kom.name : '-'}</strong><em>10 p</em></div>
+            <div class="finish-award"><span>💚 Sprint Lideri</span><strong>${sprintLeader ? sprintLeader.name : '-'}</strong><em>${sprintLeader ? sprintLeader.sprintPoints + ' p' : ''}</em></div>
+            <div class="finish-award"><span>🔥 En Savaşçı</span><strong>${fighter ? fighter.name : '-'}</strong><em>${fighter ? fighter.breakawayKm.toFixed(2) + ' km' : ''}</em></div>
         `;
     }
 
@@ -434,20 +450,56 @@ export function openFinishModal(): void {
         }
     }
 
-    table.innerHTML = '';
-    ranked.forEach((c, idx) => {
-        const row = document.createElement('div');
-        row.className = `flex items-center justify-between px-3 py-1.5 rounded-xl ${c.team.isPlayer ? 'bg-red-500/20 border border-red-400/30' : 'bg-white/5'}`;
-        row.innerHTML = `
-            <div class="flex items-center gap-2">
-                <span class="font-black text-amber-300 w-5">#${idx + 1}</span>
-                <span class="w-2 h-2 rounded-full" style="background:${c.team.hex}"></span>
-                <span class="font-bold text-white">${c.name}</span>
-                <span class="text-[10px] text-slate-400">(${c.team.name})</span>
-            </div>
-            <span class="font-mono text-[10px] text-emerald-300">${c.sprintPoints}p · ${finishGapLabel(c, ranked[0], idx)}</span>
+    table.innerHTML = ranked.map((c, idx) => {
+        const badges = [
+            idx === 0 ? '🏆' : '',
+            c.is3KmProtected ? '<span title="Son 3 km kuralıyla grup süresi uygulandı">🛡️ 3KM</span>' : '',
+            sprintLeader === c ? '💚' : '',
+            kom === c ? '⛰️' : ''
+        ].join(' ');
+        return `<div class="finish-row ${c.team.isPlayer ? 'player' : ''}">
+            <span>#${idx + 1}</span>
+            <span>${c.name}</span>
+            <span>${c.team.name}</span>
+            <span>${c.role}</span>
+            <span>${finishGapLabel(c, ranked[0], idx)}</span>
+            <span>${badges}</span>
+            <span>${c.sprintPoints}p</span>
+        </div>`;
+    }).join('');
+
+    const teamTable = document.getElementById('finish-teams');
+    if (teamTable) {
+        const teams = TEAMS.map(team => {
+            const best = ranked.filter(c => c.team.id === team.id && c.finished).slice(0, 3);
+            const total = best.reduce((sum, c) => sum + c.officialTime, 0);
+            return { team, total, count: best.length };
+        }).sort((a, b) => a.total - b.total);
+        const lead = teams[0]?.total || 0;
+        teamTable.innerHTML = teams.map((row, idx) => `<div class="finish-row ${row.team.isPlayer ? 'player' : ''}"><span>#${idx + 1}</span><span>${row.team.name}</span><span>${row.total.toFixed(2)}s</span><span>${idx === 0 ? 'Lider' : '+' + (row.total - lead).toFixed(2) + 's'}</span></div>`).join('');
+    }
+
+    const stats = document.getElementById('finish-stats');
+    if (stats) {
+        const fastest = gameState.cyclists.slice().sort((a, b) => b.maxSpeedKmh - a.maxSpeedKmh)[0];
+        const players = ranked.filter(c => c.team.isPlayer);
+        const avgPlace = players.reduce((sum, c) => sum + ranked.indexOf(c) + 1, 0) / Math.max(1, players.length);
+        const teamRank = TEAMS.map(team => {
+            const best = ranked.filter(c => c.team.id === team.id && c.finished).slice(0, 3);
+            return { id: team.id, total: best.reduce((sum, c) => sum + c.officialTime, 0) };
+        }).sort((a, b) => a.total - b.total).findIndex(row => row.id === 'anadolu') + 1;
+        const placePrize = Math.max(0, 3000 - (ranked.indexOf(players[0]) * 180));
+        const komPrize = kom?.team.isPlayer ? 800 : 0;
+        const sprintPrize = sprintLeader?.team.isPlayer ? 600 : 0;
+        const teamPrize = teamRank === 1 ? 1200 : teamRank === 2 ? 600 : 250;
+        stats.innerHTML = `
+            <div>En yüksek hız: <strong>${fastest ? fastest.name + ' · ' + fastest.maxSpeedKmh + ' km/s' : '-'}</strong></div>
+            <div>En uzun kaçış: <strong>${fighter ? fighter.name + ' · ' + fighter.breakawayKm.toFixed(2) + ' km' : '-'}</strong></div>
+            <div>Anadolu Pro ortalama derece: <strong>${avgPlace.toFixed(1)}</strong></div>
+            <div>Matara / jel: <strong>${gameState.bottlesUsed} / ${gameState.gelsUsed}</strong></div>
+            <div>Eşelon / tren: <strong>${gameState.echelonUsed ? 'Evet' : 'Hayır'} / ${gameState.trainUsed ? 'Evet' : 'Hayır'}</strong></div>
+            <div>Ödül: etap €${placePrize} + KOM €${komPrize} + sprint €${sprintPrize} + takım €${teamPrize} = <strong>€${placePrize + komPrize + sprintPrize + teamPrize}</strong></div>
         `;
-        table.appendChild(row);
-    });
+    }
     modal.classList.remove('hidden');
 }

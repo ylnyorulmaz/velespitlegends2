@@ -135,6 +135,16 @@ function previewCourse(courseId: string): void {
     renderBriefing();
 }
 
+export function repeatCurrentCourse(): void {
+    selectedCourseId = gameState.courseId;
+    previewCourse(selectedCourseId);
+    spawnRaceEntities();
+    applyRacePlan();
+    gameState.raceLive = true;
+    document.getElementById('briefing')?.classList.add('hidden');
+    document.getElementById('finish-modal')?.classList.add('hidden');
+}
+
 export function openBriefing(): void {
     gameState.raceLive = false;
     gameState.isPaused = false;
