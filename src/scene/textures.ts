@@ -1,17 +1,54 @@
 import * as THREE from 'three';
 
 // ===================== PROSEDÜREL DOKULAR =====================
-export function createAsphaltTexture(): THREE.CanvasTexture {
-    const c = document.createElement('canvas');
-    c.width = 256; c.height = 512;
-    const ctx = c.getContext('2d')!;
+function wrapCanvas(canvas: HTMLCanvasElement, repeatX: number, repeatY: number): THREE.CanvasTexture {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.anisotropy = 4;
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+}
+
+export function createAsphaltMaps(): { map: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
+    const mapCanvas = document.createElement('canvas');
+    mapCanvas.width = 256; mapCanvas.height = 512;
+    const ctx = mapCanvas.getContext('2d')!;
     ctx.fillStyle = '#333942';
     ctx.fillRect(0, 0, 256, 512);
+
+    const roughCanvas = document.createElement('canvas');
+    roughCanvas.width = 256; roughCanvas.height = 512;
+    const rctx = roughCanvas.getContext('2d')!;
+    rctx.fillStyle = '#d0d0d0';
+    rctx.fillRect(0, 0, 256, 512);
+
+    const bumpCanvas = document.createElement('canvas');
+    bumpCanvas.width = 256; bumpCanvas.height = 512;
+    const bctx = bumpCanvas.getContext('2d')!;
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, 256, 512);
+
     for (let i = 0; i < 4500; i++) {
+        const x = Math.random() * 256;
+        const y = Math.random() * 512;
         const v = 42 + Math.floor(Math.random() * 28);
         ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
-        ctx.fillRect(Math.random() * 256, Math.random() * 512, 2, 2);
+        ctx.fillRect(x, y, 2, 2);
+        const rough = 150 + Math.floor(Math.random() * 90);
+        rctx.fillStyle = `rgb(${rough},${rough},${rough})`;
+        rctx.fillRect(x, y, 2, 2);
+        const bump = 90 + Math.floor(Math.random() * 80);
+        bctx.fillStyle = `rgb(${bump},${bump},${bump})`;
+        bctx.fillRect(x, y, 2, 2);
     }
+
+    // Islak parlama için şeritler biraz daha pürüzsüz kalsın
+    rctx.fillStyle = 'rgba(90, 90, 90, 0.35)';
+    rctx.fillRect(28, 0, 46, 512);
+    rctx.fillRect(182, 0, 46, 512);
+
     ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
     ctx.fillRect(10, 0, 5, 512);
     ctx.fillRect(241, 0, 5, 512);
@@ -19,12 +56,16 @@ export function createAsphaltTexture(): THREE.CanvasTexture {
     for (let y = 0; y < 512; y += 64) {
         ctx.fillRect(126, y, 4, 34);
     }
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1, 130);
-    tex.anisotropy = 8;
-    return tex;
+
+    return {
+        map: wrapCanvas(mapCanvas, 1, 130),
+        roughnessMap: (() => { const tex = wrapCanvas(roughCanvas, 1, 130); tex.encoding = THREE.LinearEncoding; return tex; })(),
+        bumpMap: (() => { const tex = wrapCanvas(bumpCanvas, 1, 130); tex.encoding = THREE.LinearEncoding; return tex; })()
+    };
+}
+
+export function createAsphaltTexture(): THREE.CanvasTexture {
+    return createAsphaltMaps().map;
 }
 
 export function createGrassTexture(): THREE.CanvasTexture {
@@ -88,6 +129,7 @@ export function createGrassTexture(): THREE.CanvasTexture {
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(34, 125);
     tex.anisotropy = 8;
+    tex.encoding = THREE.sRGBEncoding;
     return tex;
 }
 
@@ -113,7 +155,9 @@ export function createJerseyTexture(primaryHex: number, secondaryHex: number, nu
     ctx.textBaseline = 'middle';
     ctx.fillText(numberStr, 128, 167);
 
-    return new THREE.CanvasTexture(c);
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
 }
 
 export function createBannerTexture(text: string, bgColor: string, textColor: string, isCheckered: boolean): THREE.CanvasTexture {
@@ -139,5 +183,7 @@ export function createBannerTexture(text: string, bgColor: string, textColor: st
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 256, 66);
-    return new THREE.CanvasTexture(c);
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
 }

@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { gameState } from '../state/gameState';
 import type { TeamCar } from '../types';
+import { makeGlowSprite } from './graphics';
 
 // ===================== 3D TAKIM ARABASI (TAVANINDA YEDEK BİSİKLETLER) =====================
 export function createTeamCar(): TeamCar {
     const car = new THREE.Group();
     const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.35, roughness: 0.35 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.4, roughness: 0.3 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.15 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.15, envMapIntensity: 0.9 });
     const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
     const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.3 });
 
@@ -49,6 +50,9 @@ export function createTeamCar(): TeamCar {
     const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 0.24), beaconMat);
     beacon.position.set(0, 1.66, 0.55);
     car.add(beacon);
+    const beaconGlow = makeGlowSprite('rgba(251, 191, 36, 0.95)', 2.4);
+    beaconGlow.position.set(0, 1.78, 0.55);
+    car.add(beaconGlow);
 
     // Tavan barları + 2 adet yedek bisiklet
     const rackMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6 });

@@ -297,16 +297,16 @@ export function applyWeatherLook(): void {
     const rain = gameState.weather === 'rain' ? gameState.weatherBlend : 0;
     const heat = gameState.weather === 'heatwave' ? gameState.weatherBlend : 0;
     const sky = new THREE.Color(0x87ceeb).lerp(new THREE.Color(0x6b7c8f), rain).lerp(new THREE.Color(0xf0c27a), heat);
-    scene.background = sky;
+    if (!gameState.skyDome) scene.background = sky;
     if (scene.fog instanceof THREE.Fog) {
         scene.fog.color.copy(sky);
     }
     if (gameState.sunLight) {
-        gameState.sunLight.intensity = lerp(1.15, 0.62, rain) + heat * 0.15;
+        gameState.sunLight.intensity = lerp(0.98, 0.55, rain) + heat * 0.12;
         gameState.sunLight.color.set(heat > 0.2 ? 0xffd7a1 : 0xfffbeb);
     }
     if (gameState.hemiLight) {
-        gameState.hemiLight.intensity = lerp(0.72, 0.48, rain);
+        gameState.hemiLight.intensity = lerp(0.58, 0.4, rain);
     }
     if (gameState.roadMaterial) {
         gameState.roadMaterial.roughness = lerp(0.88, 0.35, rain);

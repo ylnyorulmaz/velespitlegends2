@@ -9,6 +9,7 @@ import { selectCyclist, updateHUD, updateCommandButtonsUI } from './hud';
 import { setBreakawayRole, takeGel } from '../engine/tactics';
 import { cycleWeather, resolveCrisis, triggerPuncture } from '../engine/dynamicEvents';
 import type { Cyclist } from '../scene/cyclist';
+import { applyGraphicsQuality, setFpsVisible, type GraphicsQuality } from '../scene/graphics';
 
 // ===================== ETKİLEŞİM & OLAY DİNLEYİCİLERİ =====================
 export function bindEvents(): void {
@@ -97,6 +98,15 @@ export function bindEvents(): void {
     window.addEventListener('keydown', unlockOnGesture, { once: true });
 
     document.getElementById('btn-hud-toggle')!.addEventListener('click', toggleHUD);
+    document.getElementById('btn-graphics')?.addEventListener('click', () => {
+        document.getElementById('graphics-popover')?.classList.toggle('hidden');
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-quality]').forEach(btn => {
+        btn.addEventListener('click', () => applyGraphicsQuality(btn.dataset.quality as GraphicsQuality));
+    });
+    document.getElementById('fps-toggle')?.addEventListener('click', () => setFpsVisible(!gameState.showFps));
+    setFpsVisible(gameState.showFps);
+
     document.getElementById('btn-help')!.addEventListener('click', () => document.getElementById('help-modal')!.classList.remove('hidden'));
     document.getElementById('btn-close-help')!.addEventListener('click', () => document.getElementById('help-modal')!.classList.add('hidden'));
 
@@ -159,6 +169,7 @@ export function bindEvents(): void {
         gameState.camera!.aspect = window.innerWidth / window.innerHeight;
         gameState.camera!.updateProjectionMatrix();
         gameState.renderer!.setSize(window.innerWidth, window.innerHeight);
+        applyGraphicsQuality();
     });
 }
 
