@@ -4,6 +4,7 @@ import { gameState } from '../state/gameState';
 import { applyWeatherLook } from '../engine/dynamicEvents';
 import type { Cyclist } from './cyclist';
 import { sampleRoad } from './road';
+import { playShutter } from '../audio/soundEngine';
 
 const SLIP_LINES = 54;
 const CONFETTI_COUNT = 160;
@@ -342,6 +343,7 @@ export function updateEffects(dt: number): void {
         sprite.position.y += 1.2 + Math.random();
         sprite.visible = true;
         (sprite.material as THREE.SpriteMaterial).opacity = 0.9;
+        playShutter();
     }
     flashSprites.forEach(sprite => {
         if (!sprite.visible) return;

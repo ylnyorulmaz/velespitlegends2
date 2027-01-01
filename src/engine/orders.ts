@@ -1,6 +1,7 @@
 import { gameState } from '../state/gameState';
 import type { Cyclist } from '../scene/cyclist';
 import { updateCommandButtonsUI } from '../ui/hud';
+import { playRadio, radioKindForMessage } from '../audio/soundEngine';
 
 // ===================== TELSİZ & TAKTİK MOTORU =====================
 export function showRadioToast(msg: string): void {
@@ -8,6 +9,7 @@ export function showRadioToast(msg: string): void {
     if (!el) return;
     el.textContent = '📻 ' + msg;
     el.classList.remove('hidden');
+    playRadio(radioKindForMessage(msg));
     if (gameState.radioTimeout !== null) clearTimeout(gameState.radioTimeout);
     gameState.radioTimeout = setTimeout(() => el.classList.add('hidden'), 3600);
 }
