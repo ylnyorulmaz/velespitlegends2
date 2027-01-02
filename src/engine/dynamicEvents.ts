@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { WORLD_LENGTH, FINISH_PROGRESS, speedToKmh } from '../data/constants';
-import { sampleRoad } from '../scene/road';
+import { createRoadSample, sampleRoad } from '../scene/road';
+
+const eventSample = createRoadSample();
 import { clamp, lerp } from './math';
 import { gameState } from '../state/gameState';
 import type { Cyclist } from '../scene/cyclist';
@@ -147,7 +149,7 @@ export function applyMechanicalMotion(c: Cyclist, sdt: number): boolean {
     if (c.mechanicalState === 'puncture_stopping') {
         c.speed = lerp(c.speed, 0.4, clamp(sdt * 2.4, 0, 1));
         c.speedKmh = Math.round(speedToKmh(c.speed));
-        c.targetLateral = sampleRoad(c.progress).roadWidth * 0.40;
+        c.targetLateral = sampleRoad(c.progress, eventSample).roadWidth * 0.40;
         c.lateral = lerp(c.lateral, c.targetLateral, clamp(sdt * 2.2, 0, 1));
         c.progress = clamp(c.progress + (c.speed * sdt) / WORLD_LENGTH, 0, 0.999);
         if (c.speed < 1.1) c.mechanicalState = 'servicing';
@@ -156,7 +158,7 @@ export function applyMechanicalMotion(c: Cyclist, sdt: number): boolean {
 
     if (c.mechanicalState === 'servicing') {
         c.speed = 0;
-        c.targetLateral = sampleRoad(c.progress).roadWidth * 0.40;
+        c.targetLateral = sampleRoad(c.progress, eventSample).roadWidth * 0.40;
         c.lateral = lerp(c.lateral, c.targetLateral, clamp(sdt * 3, 0, 1));
         const car = gameState.teamCar;
         const carNear = !!car && Math.abs(car.progress - c.progress) * WORLD_LENGTH < 6;
@@ -278,7 +280,7 @@ export function updateDynamicEvents(sdt: number, realDt: number): void {
     const targetBlend = gameState.weather === 'clear' ? 0 : 1;
     gameState.weatherBlend = lerp(gameState.weatherBlend, targetBlend, clamp(sdt / 3.4, 0, 1));
 
-    const paveBoost = leader && sampleRoad(leader.progress).surface === 'pave' ? 1.85 : 1;
+    const paveBoost = leader && sampleRoad(leader.progress, eventSample).surface === 'pave' ? 1.85 : 1;
     const playerRate = 0.00115 * paveBoost;
     const rivalRate = 0.0022 * paveBoost;
     if (!gameState.playerPunctureUsed && leader && leader.progress > 0.16 && leader.progress < 0.82 && Math.random() < 1 - Math.exp(-playerRate * sdt)) {

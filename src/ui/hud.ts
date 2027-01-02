@@ -5,7 +5,12 @@ import { STAT_META } from '../data/teams';
 import { clamp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import type { Cyclist } from '../scene/cyclist';
-import { sampleRoad } from '../scene/road';
+import { createRoadSample, sampleRoad } from '../scene/road';
+
+const elevSample = createRoadSample();
+const profileSampleA = createRoadSample();
+const profileSampleB = createRoadSample();
+const focusSample = createRoadSample();
 import { getCourse } from '../data/courses';
 import { getPlayerRiders, getPelotonProgress } from '../engine/orders';
 import { officialFinishTime } from '../engine/raceGroups';
@@ -274,17 +279,17 @@ function paintElevationBackground(canvas: HTMLCanvasElement): void {
     const w = canvas.width, h = canvas.height;
     ctx.clearRect(0, 0, w, h);
     let courseMaxElev = 0;
-    for (let i = 0; i <= 80; i++) courseMaxElev = Math.max(courseMaxElev, sampleRoad(i / 80).pos.y);
+    for (let i = 0; i <= 80; i++) courseMaxElev = Math.max(courseMaxElev, sampleRoad(i / 80, elevSample).pos.y);
     const maxElev = Math.max(12, courseMaxElev * 1.15);
     const steps = 80;
     for (let i = 0; i < steps; i++) {
         const t0 = i / steps;
         const t1 = (i + 1) / steps;
-        const s0 = sampleRoad(t0);
+        const s0 = sampleRoad(t0, profileSampleA);
         const yA = s0.pos.y;
         const gradeA = s0.grade;
         const surfaceA = s0.surface;
-        const s1 = sampleRoad(t1);
+        const s1 = sampleRoad(t1, profileSampleB);
         const yB = s1.pos.y;
         const x0 = t0 * w, x1 = t1 * w;
         const y0 = h - 6 - (yA / maxElev) * (h - 14);
@@ -342,7 +347,7 @@ export function drawElevationProfile(focusRider: Cyclist): void {
     if (elevCache) ctx.drawImage(elevCache, 0, 0);
 
     const fx = focusRider.progress * w;
-    const fy = h - 6 - (sampleRoad(focusRider.progress).pos.y / cacheMaxElev) * (h - 14);
+    const fy = h - 6 - (sampleRoad(focusRider.progress, focusSample).pos.y / cacheMaxElev) * (h - 14);
     ctx.fillStyle = '#fbbf24';
     ctx.beginPath();
     ctx.arc(fx, fy, 4, 0, Math.PI * 2);

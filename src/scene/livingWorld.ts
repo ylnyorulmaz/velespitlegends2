@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD_LENGTH, sceneryScale } from '../data/constants';
+import { WORLD_LENGTH } from '../data/constants';
 import { clamp, lerp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import type { Cow, Spectator } from '../types';
@@ -10,10 +10,12 @@ import { applyWindSway } from './windSway';
 import { playMooSound } from '../audio/proceduralAudio';
 
 const liveSample = createRoadSample();
+const buildSample = createRoadSample();
+const halfSample = createRoadSample();
 const runPos = new THREE.Vector3();
 
 function sRoadHalf(t: number): number {
-    return sampleRoad(t).roadWidth * 0.5;
+    return sampleRoad(t, halfSample).roadWidth * 0.5;
 }
 
 const spectatorParts = ['legL', 'legR', 'torso', 'head', 'cap', 'armL', 'armR', 'pole', 'flag'] as const;
@@ -127,9 +129,9 @@ export function buildFlowersAndBushes(): void {
 
     const bushMatrices: THREE.Matrix4[] = [];
     const bushTints: THREE.Color[] = [];
-    for (let i = 0; i < Math.round(165 * sceneryScale()); i++) {
+    for (let i = 0; i < 165; i++) {
         const t = 0.015 + Math.random() * 0.97;
-        const s = sampleRoad(t);
+        const s = sampleRoad(t, buildSample);
         const side = Math.random() < 0.5 ? -1 : 1;
         const dist = sRoadHalf(t) + 1.8 + Math.random() * 22;
         const pos = s.pos.clone().addScaledVector(s.right, side * dist);
@@ -168,9 +170,9 @@ export function buildFlowersAndBushes(): void {
     const stemMatrices: THREE.Matrix4[] = [];
     const headMatrices: THREE.Matrix4[] = [];
     const headTints: THREE.Color[] = [];
-    for (let i = 0; i < Math.round(240 * sceneryScale()); i++) {
+    for (let i = 0; i < 240; i++) {
         const t = 0.01 + Math.random() * 0.98;
-        const s = sampleRoad(t);
+        const s = sampleRoad(t, buildSample);
         const side = Math.random() < 0.5 ? -1 : 1;
         const dist = sRoadHalf(t) + 1.0 + Math.random() * 14;
         const pos = s.pos.clone().addScaledVector(s.right, side * dist);
@@ -393,7 +395,7 @@ export function buildCowsAndCalves(): void {
             const cow = createOrganicCow(isCalf, isBrown);
 
             const t = clamp(p.t + (Math.random() - 0.5) * 0.025, 0.04, 0.94);
-            const s = sampleRoad(t);
+            const s = sampleRoad(t, buildSample);
             const dist = sRoadHalf(t) + 4.8 + Math.random() * 9.5;
             const pos = s.pos.clone().addScaledVector(s.right, p.side * dist);
             pos.y = getTerrainY(s, pos.x, pos.z, dist);
@@ -516,12 +518,12 @@ export function buildSpectators(): void {
     gameState.spectators = [];
     // Seyirci kümeleri (her yerde değil: Start, virajlar, KOM zirvesi, son tırmanış ve Finiş)
     const zones = [
-        { t: 0.035, span: 0.025, count: Math.round(14 * sceneryScale()), runners: 1 },
-        { t: 0.25,  span: 0.020, count: Math.round(10 * sceneryScale()), runners: 1 },
-        { t: 0.49,  span: 0.055, count: Math.round(24 * sceneryScale()), runners: 4 },
-        { t: 0.545, span: 0.020, count: Math.round(16 * sceneryScale()), runners: 2 },
-        { t: 0.81,  span: 0.025, count: Math.round(12 * sceneryScale()), runners: 2 },
-        { t: 0.975, span: 0.030, count: Math.round(26 * sceneryScale()), runners: 1 }
+        { t: 0.035, span: 0.025, count: 14, runners: 1 },
+        { t: 0.25,  span: 0.020, count: 10, runners: 1 },
+        { t: 0.49,  span: 0.055, count: 24, runners: 4 },
+        { t: 0.545, span: 0.020, count: 16, runners: 2 },
+        { t: 0.81,  span: 0.025, count: 12, runners: 2 },
+        { t: 0.975, span: 0.030, count: 26, runners: 1 }
     ];
 
     zones.forEach(z => {
@@ -531,7 +533,7 @@ export function buildSpectators(): void {
             const t = clamp(z.t + (Math.random() - 0.5) * z.span, 0.015, 0.99);
             const side = (i % 2 === 0) ? -1 : 1;
             const dist = sRoadHalf(t) + (isRunner ? 0.65 : (1.1 + Math.random() * 2.2));
-            const s = sampleRoad(t);
+            const s = sampleRoad(t, buildSample);
             const pos = s.pos.clone().addScaledVector(s.right, side * dist);
             pos.y = getTerrainY(s, pos.x, pos.z, dist);
 

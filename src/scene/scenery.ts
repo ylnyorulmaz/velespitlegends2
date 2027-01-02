@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { clamp } from '../engine/math';
 import { gameState } from '../state/gameState';
-import { sampleRoad } from './road';
+import { createRoadSample, sampleRoad } from './road';
+
+const roadSample = createRoadSample();
+const nextSample = createRoadSample();
 import { addToCourse, getTerrainY } from './world';
 
 function addInstances(mesh: THREE.InstancedMesh): void {
@@ -31,7 +34,7 @@ function buildPastureFences(): void {
     pastures.forEach(p => {
         for (let i = 0; i <= 10; i++) {
             const t = clamp(p.t - 0.018 + i * 0.0036, 0.03, 0.97);
-            const s = sampleRoad(t);
+            const s = sampleRoad(t, roadSample);
             const dist = s.roadWidth * 0.5 + 3.4;
             const pos = s.pos.clone().addScaledVector(s.right, p.side * dist);
             pos.y = getTerrainY(s, pos.x, pos.z, dist);
@@ -43,7 +46,7 @@ function buildPastureFences(): void {
 
             if (i < 10) {
                 const nextT = clamp(p.t - 0.018 + (i + 1) * 0.0036, 0.03, 0.97);
-                const next = sampleRoad(nextT);
+                const next = sampleRoad(nextT, nextSample);
                 const nextPos = next.pos.clone().addScaledVector(next.right, p.side * (next.roadWidth * 0.5 + 3.4));
                 nextPos.y = getTerrainY(next, nextPos.x, nextPos.z, dist);
                 const mid = pos.clone().lerp(nextPos, 0.5);
@@ -84,7 +87,7 @@ function buildCornerBarriers(): void {
         const next = samples[i + 2].tan;
         const turn = prev.x * next.z - prev.z * next.x;
         const outside = turn >= 0 ? -1 : 1;
-        const s = sampleRoad(sample.t);
+        const s = sampleRoad(sample.t, roadSample);
         const dist = s.roadWidth * 0.5 + 1.15;
         const pos = s.pos.clone().addScaledVector(s.right, outside * dist);
         pos.y = getTerrainY(s, pos.x, pos.z, dist);
@@ -112,7 +115,7 @@ function buildDistantHills(): void {
     const indices: number[] = [];
     let hill = 0;
     for (let t = 0.04; t <= 0.96; t += 0.08) {
-        const s = sampleRoad(t);
+        const s = sampleRoad(t, roadSample);
         for (const side of [-1, 1]) {
             const dist = 168 + (hill % 3) * 18;
             const baseX = s.pos.x + s.right.x * side * dist;
