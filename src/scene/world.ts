@@ -3,7 +3,9 @@ import { STAGE_KM, ROAD_WIDTH, KOM_PROGRESS, INTERMEDIATE_SPRINT_PROGRESS, FINIS
 import { courseHasClimb, getCourse } from '../data/courses';
 import { clamp } from '../engine/math';
 import { gameState } from '../state/gameState';
-import { sampleRoad } from './road';
+import { createRoadSample, sampleRoad } from './road';
+
+const buildSample = createRoadSample();
 import { createAsphaltMaps, createGrassTexture, createBannerTexture, createPaveTexture, createGravelTexture } from './textures';
 import { applyWindSway, resetWindMaterials } from './windSway';
 import { applyWetRoad } from './wetRoad';
@@ -96,7 +98,7 @@ function buildShoulders(): void {
     const positions: number[] = [];
     const indices: number[] = [];
     for (let i = 0; i <= segs; i++) {
-        const s = sampleRoad(i / segs);
+        const s = sampleRoad(i / segs, buildSample);
         const halfW = s.roadWidth * 0.5;
         const y = s.pos.y + 0.1;
         for (const side of [-1, 1]) {
@@ -122,14 +124,14 @@ function buildShoulders(): void {
 function buildRoadMeshes(): void {
     const segs = 500;
     let runStart = 0;
-    let runSurface = sampleRoad(0).surface;
+    let runSurface = sampleRoad(0, buildSample).surface;
     const flush = (end: number) => {
         const positions: number[] = [];
         const uvs: number[] = [];
         const indices: number[] = [];
         for (let i = runStart; i <= end; i++) {
             const t = i / segs;
-            const s = sampleRoad(t);
+            const s = sampleRoad(t, buildSample);
             const halfW = s.roadWidth * 0.5;
             const leftP = s.pos.clone().addScaledVector(s.right, -halfW);
             const rightP = s.pos.clone().addScaledVector(s.right, halfW);
@@ -155,7 +157,7 @@ function buildRoadMeshes(): void {
     };
 
     for (let i = 1; i <= segs; i++) {
-        const surface = sampleRoad(i / segs).surface;
+        const surface = sampleRoad(i / segs, buildSample).surface;
         if (surface !== runSurface || i === segs) {
             flush(i);
             runStart = i;
@@ -172,7 +174,7 @@ export function buildWorld(): void {
     buildShoulders();
 
     // 2. Arazi (Yemyeşil çimen ve doğal tepecikler — +Y normal ve DoubleSide güvencesi)
-    const tSegsZ = Math.round(240 * sceneryScale());
+    const tSegsZ = 240;
     const tSegsX = 28;
     const tPos = [];
     const tUv = [];
@@ -181,7 +183,7 @@ export function buildWorld(): void {
 
     for (let iz = 0; iz <= tSegsZ; iz++) {
         const tz = iz / tSegsZ;
-        const s = sampleRoad(tz);
+        const s = sampleRoad(tz, buildSample);
         for (let ix = 0; ix <= tSegsX; ix++) {
             const u = ix / tSegsX;
             const lat = (u - 0.5) * 2 * halfTerrainW;
@@ -246,7 +248,7 @@ export function buildWorld(): void {
     createArchAtProgress(FINISH_PROGRESS, 'FİNİŞ', '#0f172a', '#ffffff', true);
     const flammeT = (STAGE_KM - 1) / STAGE_KM;
     createArchAtProgress(flammeT, 'FLAMME ROUGE • 1 KM', '#b91c1c', '#ffffff', false);
-    const flammeRoad = sampleRoad(flammeT);
+    const flammeRoad = sampleRoad(flammeT, buildSample);
     const flag = new THREE.Mesh(
         new THREE.ConeGeometry(0.55, 1.1, 3),
         new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 })
@@ -285,10 +287,10 @@ export function buildTrees(): void {
     const oakBlobs: { matrix: THREE.Matrix4; color: THREE.Color }[] = [];
     const cypress: THREE.Matrix4[] = [];
 
-    const treeCount = Math.round(210 * sceneryScale());
+    const treeCount = 210;
     for (let i = 0; i < treeCount; i++) {
         const t = 0.01 + (i / treeCount) * 0.98 + (Math.random() - 0.5) * 0.004;
-        const s = sampleRoad(clamp(t, 0.01, 0.99));
+        const s = sampleRoad(clamp(t, 0.01, 0.99), buildSample);
         const side = (i % 2 === 0 ? 1 : -1) * (Math.random() < 0.88 ? 1 : -1);
         const dist = s.roadWidth * 0.5 + 4.0 + Math.random() * 44;
         const pos = s.pos.clone().addScaledVector(s.right, side * dist);
@@ -362,7 +364,7 @@ export function buildTrees(): void {
 }
 
 export function createArchAtProgress(t: number, text: string, bgColor: string, textColor: string, isCheckered: boolean): void {
-    const s = sampleRoad(t);
+    const s = sampleRoad(t, buildSample);
     const arch = new THREE.Group();
     const halfW = s.roadWidth * 0.5 + 0.7;
 
@@ -389,7 +391,7 @@ export function createArchAtProgress(t: number, text: string, bgColor: string, t
 }
 
 export function createKmSignAtProgress(t: number, label: string): void {
-    const s = sampleRoad(t);
+    const s = sampleRoad(t, buildSample);
     const sign = new THREE.Group();
     const pole = new THREE.Mesh(
         new THREE.CylinderGeometry(0.06, 0.06, 2.4, 8),

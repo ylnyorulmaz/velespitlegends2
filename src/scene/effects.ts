@@ -4,7 +4,9 @@ import { courseHasClimb, getCourse } from '../data/courses';
 import { gameState } from '../state/gameState';
 import { applyWeatherLook } from '../engine/dynamicEvents';
 import type { Cyclist } from './cyclist';
-import { sampleRoad } from './road';
+import { createRoadSample, sampleRoad } from './road';
+
+const effectSample = createRoadSample();
 import { playShutter } from '../audio/soundEngine';
 import { makeGlowSprite } from './graphics';
 
@@ -105,7 +107,7 @@ function makeChalkTexture(text: string, color: string): THREE.CanvasTexture {
 }
 
 function placeChalk(progress: number, text: string, color: string, lateral: number): void {
-    const road = sampleRoad(progress);
+    const road = sampleRoad(progress, effectSample);
     const mat = new THREE.MeshBasicMaterial({
         map: makeChalkTexture(text, color),
         transparent: true,
@@ -305,7 +307,7 @@ function burstSplash(target: Cyclist): void {
 
 function burstConfetti(progress: number, count: number): void {
     if (!confettiMesh) return;
-    const road = sampleRoad(progress);
+    const road = sampleRoad(progress, effectSample);
     let spawned = 0;
     for (let i = 0; i < CONFETTI_COUNT && spawned < count; i++) {
         if (confettiState[i].active) continue;
@@ -366,9 +368,9 @@ export function updateEffects(dt: number): void {
     const dustCap = gameState.graphicsQuality === 'low' ? 4 : dustSprites.length;
     for (let i = 0; i < gameState.cyclists.length && dustUsed < dustCap; i++) {
         const rider = gameState.cyclists[i];
-        if (rider.speed < 6 || sampleRoad(rider.progress).surface !== 'gravel') continue;
+        if (rider.speed < 6 || sampleRoad(rider.progress, effectSample).surface !== 'gravel') continue;
         const sprite = dustSprites[dustUsed++];
-        const road = sampleRoad(rider.progress);
+        const road = sampleRoad(rider.progress, effectSample);
         sprite.position.copy(rider.root.position).addScaledVector(road.tan, -0.8);
         sprite.position.y += 0.25;
         sprite.scale.setScalar(0.7 + (i % 3) * 0.15);
@@ -381,7 +383,7 @@ export function updateEffects(dt: number): void {
     if (gameState.photoFinishActive && flashTimer <= 0) {
         flashTimer = 0.12 + Math.random() * 0.18;
         const sprite = flashSprites.find(s => !s.visible) || flashSprites[0];
-        const finish = sampleRoad(FINISH_PROGRESS);
+        const finish = sampleRoad(FINISH_PROGRESS, effectSample);
         sprite.position.copy(finish.pos).addScaledVector(finish.right, (Math.random() - 0.5) * 8);
         sprite.position.y += 1.2 + Math.random();
         sprite.visible = true;

@@ -124,7 +124,6 @@ export interface RoadSampleOut {
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
-const tmpSample = createRoadSample();
 
 export function createRoadSample(): RoadSampleOut {
     return {
@@ -138,7 +137,7 @@ export function createRoadSample(): RoadSampleOut {
     };
 }
 
-export function sampleRoad(t: number, out: RoadSampleOut = tmpSample): RoadSampleOut {
+export function sampleRoad(t: number, out: RoadSampleOut): RoadSampleOut {
     const ct = clamp(t, 0, 1);
     const idxF = ct * (gameState.roadSamples.length - 1);
     const i0 = Math.floor(idxF);

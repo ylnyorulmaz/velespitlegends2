@@ -27,7 +27,6 @@ const lookTarget = new THREE.Vector3();
 const carPos = new THREE.Vector3();
 const carLook = new THREE.Vector3();
 const windDummy = new THREE.Object3D();
-let poseFrame = 0;
 
 function planSprintRole(c: { id: string; team: { isPlayer: boolean }; role: string }): boolean {
     if (c.team.isPlayer && gameState.tacticPlan?.roles[c.id] === 'sprint') return true;
@@ -523,7 +522,6 @@ export function updateSimulation(dt: number): void {
     });
     sorted.forEach((c, idx) => { c.rank = idx + 1; });
 
-    poseFrame += 1;
     for (let i = 0; i < gameState.cyclists.length; i++) {
         const c = gameState.cyclists[i];
         const road = sampleRoad(c.progress, poseSample);
@@ -536,11 +534,7 @@ export function updateSimulation(dt: number): void {
         c.root.lookAt(lookTarget);
 
         c.headTurn = damp(c.headTurn, (c.order === 'conserve' && leaderProg > c.progress + 0.004) ? 0.25 : 0, 3, sdt);
-        const selected = gameState.selectedCyclist === c;
-        const cam = gameState.camera;
-        const farIk = !selected && !!cam && c.root.position.distanceToSquared(cam.position) > 45 * 45;
-        const fullIk = !farIk || ((c.index + poseFrame) % 2 === 0);
-        c.updatePose(sdt, fullIk);
+        c.updatePose(sdt, true);
     }
 
     // 3D Takım Arabasını güncelle (Pelotonun 26 birim arkasında)

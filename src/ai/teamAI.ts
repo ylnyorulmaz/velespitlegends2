@@ -1,6 +1,8 @@
 import { WORLD_LENGTH, KOM_PROGRESS } from '../data/constants';
 import { getCourse } from '../data/courses';
-import { sampleRoad } from '../scene/road';
+import { createRoadSample, sampleRoad } from '../scene/road';
+
+const aiSample = createRoadSample();
 import { gameState } from '../state/gameState';
 import type { Cyclist } from '../scene/cyclist';
 import { getPelotonProgress, showRadioToast } from '../engine/orders';
@@ -156,7 +158,7 @@ function updateTeam(teamId: string, pelotonProg: number, leaderProg: number): vo
         leader.order = 'pace';
         leader.aiDecisionCooldown = 2.2;
     }
-    if (sampleRoad(packProg).surface === 'pave' && leader && leader.order === 'conserve' && canRetask(leader, false)) {
+    if (sampleRoad(packProg, aiSample).surface === 'pave' && leader && leader.order === 'conserve' && canRetask(leader, false)) {
         leader.order = 'pace';
         leader.aiDecisionCooldown = 2.2;
     }
