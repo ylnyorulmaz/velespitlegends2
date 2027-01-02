@@ -11,6 +11,7 @@ import { cycleWeather, resolveCrisis, triggerPuncture } from '../engine/dynamicE
 import { openBriefing, repeatCurrentCourse } from './briefing';
 import type { Cyclist } from '../scene/cyclist';
 import { applyGraphicsQuality, setFpsVisible, type GraphicsQuality } from '../scene/graphics';
+import { resizeBloom } from '../scene/bloom';
 
 // ===================== ETKİLEŞİM & OLAY DİNLEYİCİLERİ =====================
 export function bindEvents(): void {
@@ -180,6 +181,7 @@ export function bindEvents(): void {
         gameState.camera!.updateProjectionMatrix();
         gameState.renderer!.setSize(window.innerWidth, window.innerHeight);
         applyGraphicsQuality();
+        resizeBloom();
     });
 }
 

@@ -117,9 +117,9 @@ export function createGrassTexture(): THREE.CanvasTexture {
 
     // Zengin çayır taban gradyanı
     const grad = ctx.createLinearGradient(0, 0, 512, 512);
-    grad.addColorStop(0, '#3e6e2e');
-    grad.addColorStop(0.5, '#4b7e34');
-    grad.addColorStop(1, '#39652a');
+    grad.addColorStop(0, '#5c7344');
+    grad.addColorStop(0.5, '#6a8050');
+    grad.addColorStop(1, '#556b40');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 512, 512);
 

@@ -8,6 +8,8 @@ import { getPelotonProgress, getPlayerRiders, showRadioToast } from './orders';
 import { playPuncture, playServiceDone, playShutter } from '../audio/soundEngine';
 import { markThreeKmProtection } from './raceGroups';
 import { STAGE_KM } from '../data/constants';
+import { horizonColor } from '../scene/graphics';
+import { setWetRoadRain } from '../scene/wetRoad';
 
 
 export function resetDynamicEvents(): void {
@@ -342,20 +344,23 @@ export function applyWeatherLook(): void {
     if (!scene) return;
     const rain = gameState.weather === 'rain' ? gameState.weatherBlend : 0;
     const heat = gameState.weather === 'heatwave' ? gameState.weatherBlend : 0;
-    const sky = new THREE.Color(0x87ceeb).lerp(new THREE.Color(0x6b7c8f), rain).lerp(new THREE.Color(0xf0c27a), heat);
-    if (!gameState.skyDome) scene.background = sky;
+    const horizon = horizonColor(rain, heat);
+    if (!gameState.skyDome) scene.background = horizon.clone();
     if (scene.fog instanceof THREE.Fog) {
-        scene.fog.color.copy(sky);
+        scene.fog.color.copy(horizon);
     }
     if (gameState.sunLight) {
-        gameState.sunLight.intensity = lerp(0.98, 0.55, rain) + heat * 0.12;
-        gameState.sunLight.color.set(heat > 0.2 ? 0xffd7a1 : 0xfffbeb);
+        gameState.sunLight.intensity = lerp(1.08, 0.58, rain) + heat * 0.1;
+        gameState.sunLight.color.set(heat > 0.2 ? 0xffd7a1 : 0xfff1d2);
     }
     if (gameState.hemiLight) {
-        gameState.hemiLight.intensity = lerp(0.58, 0.4, rain);
+        gameState.hemiLight.intensity = lerp(0.66, 0.42, rain);
+        gameState.hemiLight.color.set(0xd7e7f5);
+        gameState.hemiLight.groundColor.set(0x8a6238);
     }
     if (gameState.roadMaterial) {
         gameState.roadMaterial.roughness = lerp(0.88, 0.35, rain);
         gameState.roadMaterial.metalness = lerp(0.05, 0.22, rain);
     }
+    setWetRoadRain(gameState.graphicsQuality === 'low' ? 0 : rain);
 }

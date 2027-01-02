@@ -5,6 +5,8 @@ import { clamp } from '../engine/math';
 import { gameState } from '../state/gameState';
 import { sampleRoad } from './road';
 import { createAsphaltMaps, createGrassTexture, createBannerTexture, createPaveTexture, createGravelTexture } from './textures';
+import { applyWindSway, resetWindMaterials } from './windSway';
+import { applyWetRoad } from './wetRoad';
 import { buildFlowersAndBushes, buildCowsAndCalves, buildSpectators } from './livingWorld';
 import { buildRoadsideDetails } from './scenery';
 
@@ -53,6 +55,7 @@ export function clearCourseWorld(): void {
     gameState.windLines = [];
     gameState.windMesh = null;
     gameState.roadMaterial = null;
+    resetWindMaterials();
 }
 
 let asphaltMaps: ReturnType<typeof createAsphaltMaps> | null = null;
@@ -76,7 +79,7 @@ function surfaceMaterial(surface: 'asphalt' | 'pave' | 'gravel'): THREE.MeshStan
     }
     asphaltMaps = createAsphaltMaps();
     const cheap = gameState.graphicsQuality === 'low';
-    return new THREE.MeshStandardMaterial({
+    const asphaltMat = new THREE.MeshStandardMaterial({
         map: asphaltMaps.map,
         roughnessMap: cheap ? null : asphaltMaps.roughnessMap,
         bumpMap: cheap ? null : asphaltMaps.bumpMap,
@@ -84,6 +87,8 @@ function surfaceMaterial(surface: 'asphalt' | 'pave' | 'gravel'): THREE.MeshStan
         roughness: 0.88,
         metalness: 0.05
     });
+    applyWetRoad(asphaltMat);
+    return asphaltMat;
 }
 
 function buildShoulders(): void {
@@ -266,8 +271,8 @@ export function buildTrees(): void {
     const dummy = new THREE.Object3D();
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d2e, roughness: 0.92 });
     const oakMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
-    const cypressMat = new THREE.MeshStandardMaterial({ color: 0x1f4e2d, roughness: 0.88 });
-    const oakColors = [new THREE.Color(0x2d6a2e), new THREE.Color(0x3a7d34), new THREE.Color(0x4c9138)];
+    const cypressMat = new THREE.MeshStandardMaterial({ color: 0x3f5a38, roughness: 0.88 });
+    const oakColors = [new THREE.Color(0x4f6840), new THREE.Color(0x5c7546), new THREE.Color(0x6a8050)];
     const blobOffsets = [
         [0, 1.4, 0, 2.1],
         [-1.1, 0.8, 0.7, 1.45],
@@ -325,6 +330,7 @@ export function buildTrees(): void {
     trunkMesh.frustumCulled = false;
     trunkMesh.instanceMatrix.needsUpdate = true;
 
+    applyWindSway(oakMat);
     const oakMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1.0, 0), oakMat, oakBlobs.length);
     oakBlobs.forEach((blob, i) => {
         oakMesh.setMatrixAt(i, blob.matrix);

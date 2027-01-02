@@ -15,11 +15,13 @@ import { setStageMetrics } from './data/constants';
 import { getCourse } from './data/courses';
 import { bindBroadcast, updateBroadcast } from './ui/broadcast';
 import { syncRiderBatches } from './scene/riderBatch';
+import { updateWindSway } from './scene/windSway';
+import { renderFrame } from './scene/bloom';
 
 function initScene(): void {
     loadGraphicsPreferences();
     gameState.scene = new THREE.Scene();
-    gameState.scene.fog = new THREE.Fog(0xa9d4ea, 120, 420);
+    gameState.scene.fog = new THREE.Fog(0xf6e2bc, 120, 420);
 
     gameState.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 1.0, 650);
 
@@ -33,11 +35,11 @@ function initScene(): void {
     document.getElementById('canvas-container')!.appendChild(gameState.renderer.domElement);
 
     // Işıklandırma
-    const hemi = new THREE.HemisphereLight(0xe7f2ff, 0x3f6212, 0.64);
+    const hemi = new THREE.HemisphereLight(0xd7e7f5, 0x8a6238, 0.66);
     gameState.hemiLight = hemi;
     gameState.scene.add(hemi);
 
-    gameState.sunLight = new THREE.DirectionalLight(0xfff4dc, 1.08);
+    gameState.sunLight = new THREE.DirectionalLight(0xfff1d2, 1.08);
     gameState.sunLight.position.set(45, 80, 35);
     gameState.sunLight.castShadow = true;
     gameState.sunLight.shadow.mapSize.width = 1024;
@@ -89,7 +91,8 @@ function animate(): void {
         updateBroadcast();
     }
 
-    gameState.renderer!.render(gameState.scene!, gameState.camera!);
+    updateWindSway(rawDt);
+    renderFrame();
     noteFrameCost(rawDt);
     updateFpsMeter(rawDt);
 }
